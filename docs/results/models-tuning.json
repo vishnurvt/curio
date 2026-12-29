@@ -1,0 +1,602 @@
+{
+  "run": "tuning",
+  "dates": {
+    "name": "tuning",
+    "start": "2023-05-01",
+    "towers_end": "2023-05-19",
+    "ranker_end": "2023-05-24",
+    "scored_end": "2023-05-27"
+  },
+  "settings": {
+    "snapshot": {
+      "active_days": 3,
+      "min_shoppers": 3,
+      "popularity_days": 7
+    },
+    "collaborative": {
+      "neighbours": 50,
+      "shrink": 10.0,
+      "max_groups_per_shopper": 100,
+      "recency_decay": 0.5,
+      "popularity_weight": 0.02
+    },
+    "two_tower": {
+      "dim": 64,
+      "title_dim": 128,
+      "hidden": 256,
+      "heads": 4,
+      "dropout": 0.1,
+      "feature_dropout": 0.1,
+      "temperature": 0.05,
+      "view_weight": 0.3,
+      "batch_size": 2048,
+      "extra_negatives": 4096,
+      "learning_rate": 0.002,
+      "weight_decay": 1e-05,
+      "epochs": 3,
+      "max_examples": 0,
+      "seed": 7
+    },
+    "ranker": {
+      "hidden": 64,
+      "dropout": 0.1,
+      "learning_rate": 0.002,
+      "weight_decay": 0.0001,
+      "batch_size": 256,
+      "epochs": 8,
+      "seed": 7
+    },
+    "serving": {
+      "match_candidates": 200,
+      "group_candidates": 100,
+      "popular_candidates": 50,
+      "list_length": 48,
+      "max_per_group": 3,
+      "max_per_brand": 6
+    },
+    "yardsticks": {
+      "title_decay": 0.5,
+      "item_to_item_decay": 0.85
+    },
+    "max_per_shopper": 10,
+    "ranker_examples": 60000
+  },
+  "facts": {
+    "catalogue": 176517,
+    "questions": 15184,
+    "shoppers": 8313,
+    "without_history": 0.0251,
+    "candidates_found": 0.6023,
+    "chance": 0.0001,
+    "liked": 111185,
+    "liked_in_catalogue": 0.1477,
+    "liked_unknown_before": 0.5236,
+    "swapped_popular": 0.0003,
+    "swapped_match": 0.0003,
+    "swapped_ranked": 0.0004,
+    "swapped_served": 0.0002,
+    "minutes": 14.829
+  },
+  "methods": {
+    "popular": {
+      "recall@10": {
+        "value": 0.0003,
+        "low": 2e-05,
+        "high": 0.0007
+      },
+      "ndcg@10": {
+        "value": 0.00014,
+        "low": 1e-05,
+        "high": 0.00036
+      },
+      "coverage": 0.0003
+    },
+    "popular_in_category": {
+      "recall@10": {
+        "value": 0.00203,
+        "low": 0.0013,
+        "high": 0.00286
+      },
+      "ndcg@10": {
+        "value": 0.00077,
+        "low": 0.00049,
+        "high": 0.0011
+      },
+      "coverage": 0.0104
+    },
+    "group": {
+      "recall@10": {
+        "value": 0.04034,
+        "low": 0.03665,
+        "high": 0.04416
+      },
+      "ndcg@10": {
+        "value": 0.02131,
+        "low": 0.01907,
+        "high": 0.02349
+      },
+      "coverage": 0.2724
+    },
+    "item_to_item": {
+      "recall@10": {
+        "value": 0.07456,
+        "low": 0.06962,
+        "high": 0.07947
+      },
+      "ndcg@10": {
+        "value": 0.04191,
+        "low": 0.03896,
+        "high": 0.045
+      },
+      "coverage": 0.8336
+    },
+    "title": {
+      "recall@10": {
+        "value": 0.16296,
+        "low": 0.15584,
+        "high": 0.16988
+      },
+      "ndcg@10": {
+        "value": 0.09925,
+        "low": 0.09432,
+        "high": 0.10413
+      },
+      "coverage": 0.6875
+    },
+    "match": {
+      "recall@10": {
+        "value": 0.21725,
+        "low": 0.20965,
+        "high": 0.22506
+      },
+      "ndcg@10": {
+        "value": 0.12601,
+        "low": 0.12079,
+        "high": 0.13114
+      },
+      "coverage": 0.7937
+    },
+    "ranked": {
+      "recall@10": {
+        "value": 0.25506,
+        "low": 0.2468,
+        "high": 0.26348
+      },
+      "ndcg@10": {
+        "value": 0.15126,
+        "low": 0.14593,
+        "high": 0.15698
+      },
+      "coverage": 0.7578
+    },
+    "served": {
+      "recall@10": {
+        "value": 0.22285,
+        "low": 0.21522,
+        "high": 0.23082
+      },
+      "ndcg@10": {
+        "value": 0.14057,
+        "low": 0.13508,
+        "high": 0.14619
+      },
+      "coverage": 0.6426
+    }
+  },
+  "gains": {
+    "popular_in_category over popular": {
+      "recall@10": {
+        "value": 0.00174,
+        "low": 0.00093,
+        "high": 0.00259
+      },
+      "ndcg@10": {
+        "value": 0.00063,
+        "low": 0.00028,
+        "high": 0.00099
+      }
+    },
+    "group over popular_in_category": {
+      "recall@10": {
+        "value": 0.0383,
+        "low": 0.03457,
+        "high": 0.0422
+      },
+      "ndcg@10": {
+        "value": 0.02053,
+        "low": 0.01832,
+        "high": 0.02269
+      }
+    },
+    "match over group": {
+      "recall@10": {
+        "value": 0.17691,
+        "low": 0.16908,
+        "high": 0.18504
+      },
+      "ndcg@10": {
+        "value": 0.1047,
+        "low": 0.09946,
+        "high": 0.11005
+      }
+    },
+    "ranked over match": {
+      "recall@10": {
+        "value": 0.03781,
+        "low": 0.03229,
+        "high": 0.04316
+      },
+      "ndcg@10": {
+        "value": 0.02525,
+        "low": 0.02209,
+        "high": 0.02841
+      }
+    },
+    "served over ranked": {
+      "recall@10": {
+        "value": -0.03221,
+        "low": -0.03666,
+        "high": -0.0276
+      },
+      "ndcg@10": {
+        "value": -0.01069,
+        "low": -0.0122,
+        "high": -0.00913
+      }
+    },
+    "match over item_to_item": {
+      "recall@10": {
+        "value": 0.14269,
+        "low": 0.13411,
+        "high": 0.15075
+      },
+      "ndcg@10": {
+        "value": 0.0841,
+        "low": 0.07873,
+        "high": 0.0894
+      }
+    },
+    "match over title": {
+      "recall@10": {
+        "value": 0.05428,
+        "low": 0.04714,
+        "high": 0.06133
+      },
+      "ndcg@10": {
+        "value": 0.02676,
+        "low": 0.02223,
+        "high": 0.03118
+      }
+    },
+    "served over title": {
+      "recall@10": {
+        "value": 0.05989,
+        "low": 0.05263,
+        "high": 0.06716
+      },
+      "ndcg@10": {
+        "value": 0.04132,
+        "low": 0.03659,
+        "high": 0.04606
+      }
+    }
+  },
+  "by_history": [
+    {
+      "from": 1,
+      "to": 2,
+      "questions": 517,
+      "methods": {
+        "popular": {
+          "value": 0.0,
+          "low": 0.0,
+          "high": 0.0
+        },
+        "group": {
+          "value": 0.04637,
+          "low": 0.03024,
+          "high": 0.06653
+        },
+        "title": {
+          "value": 0.20565,
+          "low": 0.16935,
+          "high": 0.23992
+        },
+        "match": {
+          "value": 0.22581,
+          "low": 0.18851,
+          "high": 0.2621
+        },
+        "ranked": {
+          "value": 0.24899,
+          "low": 0.21069,
+          "high": 0.2873
+        },
+        "served": {
+          "value": 0.21976,
+          "low": 0.18347,
+          "high": 0.25706
+        }
+      }
+    },
+    {
+      "from": 3,
+      "to": 9,
+      "questions": 1419,
+      "methods": {
+        "popular": {
+          "value": 0.00085,
+          "low": 0.0,
+          "high": 0.00256
+        },
+        "group": {
+          "value": 0.05532,
+          "low": 0.04352,
+          "high": 0.06727
+        },
+        "title": {
+          "value": 0.18476,
+          "low": 0.16314,
+          "high": 0.2062
+        },
+        "match": {
+          "value": 0.24502,
+          "low": 0.22107,
+          "high": 0.27068
+        },
+        "ranked": {
+          "value": 0.28852,
+          "low": 0.26324,
+          "high": 0.3135
+        },
+        "served": {
+          "value": 0.25543,
+          "low": 0.23111,
+          "high": 0.27986
+        }
+      }
+    },
+    {
+      "from": 10,
+      "to": 49,
+      "questions": 4340,
+      "methods": {
+        "popular": {
+          "value": 0.0,
+          "low": 0.0,
+          "high": 0.0
+        },
+        "group": {
+          "value": 0.04139,
+          "low": 0.03494,
+          "high": 0.04859
+        },
+        "title": {
+          "value": 0.16945,
+          "low": 0.15725,
+          "high": 0.18203
+        },
+        "match": {
+          "value": 0.22642,
+          "low": 0.21267,
+          "high": 0.23975
+        },
+        "ranked": {
+          "value": 0.26679,
+          "low": 0.25179,
+          "high": 0.28164
+        },
+        "served": {
+          "value": 0.2302,
+          "low": 0.21662,
+          "high": 0.2441
+        }
+      }
+    },
+    {
+      "from": 50,
+      "to": null,
+      "questions": 8908,
+      "methods": {
+        "popular": {
+          "value": 0.00036,
+          "low": 2e-05,
+          "high": 0.0009
+        },
+        "group": {
+          "value": 0.03395,
+          "low": 0.02917,
+          "high": 0.03908
+        },
+        "title": {
+          "value": 0.14776,
+          "low": 0.13864,
+          "high": 0.15746
+        },
+        "match": {
+          "value": 0.20094,
+          "low": 0.19033,
+          "high": 0.21122
+        },
+        "ranked": {
+          "value": 0.23662,
+          "low": 0.22604,
+          "high": 0.24739
+        },
+        "served": {
+          "value": 0.20793,
+          "low": 0.19789,
+          "high": 0.21837
+        }
+      }
+    }
+  ],
+  "by_gap": [
+    {
+      "gap": "Under a minute",
+      "questions": 8262,
+      "methods": {
+        "popular": {
+          "value": 0.00035,
+          "low": 3e-05,
+          "high": 0.00084
+        },
+        "group": {
+          "value": 0.04351,
+          "low": 0.03826,
+          "high": 0.04912
+        },
+        "title": {
+          "value": 0.21973,
+          "low": 0.20935,
+          "high": 0.22998
+        },
+        "match": {
+          "value": 0.29329,
+          "low": 0.28178,
+          "high": 0.30521
+        },
+        "ranked": {
+          "value": 0.33028,
+          "low": 0.31835,
+          "high": 0.34231
+        },
+        "served": {
+          "value": 0.29738,
+          "low": 0.28552,
+          "high": 0.30964
+        }
+      }
+    },
+    {
+      "gap": "A minute to an hour",
+      "questions": 4360,
+      "methods": {
+        "popular": {
+          "value": 0.00031,
+          "low": 0.0,
+          "high": 0.00092
+        },
+        "group": {
+          "value": 0.04156,
+          "low": 0.03536,
+          "high": 0.04833
+        },
+        "title": {
+          "value": 0.12049,
+          "low": 0.11032,
+          "high": 0.13153
+        },
+        "match": {
+          "value": 0.17201,
+          "low": 0.15972,
+          "high": 0.18474
+        },
+        "ranked": {
+          "value": 0.20091,
+          "low": 0.18789,
+          "high": 0.21447
+        },
+        "served": {
+          "value": 0.16836,
+          "low": 0.15583,
+          "high": 0.18072
+        }
+      }
+    },
+    {
+      "gap": "An hour to a day",
+      "questions": 1281,
+      "methods": {
+        "popular": {
+          "value": 0.0,
+          "low": 0.0,
+          "high": 0.0
+        },
+        "group": {
+          "value": 0.02791,
+          "low": 0.01888,
+          "high": 0.03736
+        },
+        "title": {
+          "value": 0.06486,
+          "low": 0.0509,
+          "high": 0.07964
+        },
+        "match": {
+          "value": 0.08333,
+          "low": 0.06773,
+          "high": 0.09893
+        },
+        "ranked": {
+          "value": 0.12794,
+          "low": 0.11002,
+          "high": 0.14656
+        },
+        "served": {
+          "value": 0.10126,
+          "low": 0.08483,
+          "high": 0.11809
+        }
+      }
+    },
+    {
+      "gap": "Over a day",
+      "questions": 1281,
+      "methods": {
+        "popular": {
+          "value": 0.0,
+          "low": 0.0,
+          "high": 0.0
+        },
+        "group": {
+          "value": 0.02041,
+          "low": 0.01334,
+          "high": 0.02826
+        },
+        "title": {
+          "value": 0.08673,
+          "low": 0.07261,
+          "high": 0.10204
+        },
+        "match": {
+          "value": 0.10871,
+          "low": 0.09262,
+          "high": 0.12598
+        },
+        "ranked": {
+          "value": 0.1613,
+          "low": 0.14207,
+          "high": 0.1821
+        },
+        "served": {
+          "value": 0.1405,
+          "low": 0.12245,
+          "high": 0.15973
+        }
+      }
+    }
+  ],
+  "new_listings": {
+    "questions": 20000,
+    "candidates": 200000,
+    "chance": 5e-05,
+    "methods": {
+      "group": {
+        "value": 0.03277,
+        "low": 0.02973,
+        "high": 0.03588
+      },
+      "title": {
+        "value": 0.1843,
+        "low": 0.17768,
+        "high": 0.19076
+      },
+      "match": {
+        "value": 0.22265,
+        "low": 0.21551,
+        "high": 0.22973
+      }
+    }
+  }
+}
