@@ -19,7 +19,7 @@ Python and Java never call each other. A **release folder** is the only thing th
 2. The engine saves the event to PostgreSQL, then updates its in-memory copy of that visitor, and only then replies.
 3. The shop asks for `GET /v1/recommendations`. The visitor's history comes from memory, so this step doesn't touch the database.
 
-Because step 2 finishes before the reply goes out, **the next request always includes a confirmed click**. A separate lock for each visitor keeps their saves in order without making visitors wait for each other.
+Because step 2 finishes before the reply goes out, **the next request always includes a confirmed click**. If the reply itself gets lost, sending the event again gives the same guarantee. A separate lock for each visitor keeps their saves in order without making visitors wait for each other.
 
 ## Working out a list
 
@@ -39,7 +39,7 @@ flowchart LR
 - **Comparing with every listing.** This is an exact search over the whole catalogue, not an approximate index. With the processor's vector instructions it takes a few milliseconds for 177,000 listings, so an index would add complexity and lose accuracy to save very little. It would need another look at a few million listings.
 - **Related product groups.** Collaborative filtering on brand plus category, because most single listings are seen by one or two people.
 - **Ranker.** A small network that scores every candidate on 15 inputs, such as similarity, popularity, price gap and shared brands.
-- **Variety rule.** Limits how many picks can share a product group or brand. It costs some measured accuracy, which the results page shows, and avoids a page of near-identical cards.
+- **Variety rule.** Limits how many picks can share a product group or brand. It costs some measured accuracy, which the results page shows, and avoids a page of near-identical cards. Listings without a brand are never limited.
 - **Reasons.** "Because you looked at…" names the listing in the history that is most similar to the pick, and only when that similarity is unusually high. Otherwise the pick gets a plainer reason.
 
 ## When something breaks
@@ -53,26 +53,29 @@ Each level needs less than the one above it. The engine starts at the top and st
 | Related | No model | The visitor model fails |
 | Popular | Nothing but memory | No history yet, too busy, or no usable release |
 
+Every level leaves out listings the visitor has already seen.
+
 - **Time limits.** The visitor step gets 40 ms and the ranker 25 ms. A step that runs out of time is told to stop, and the request moves on without it.
 - **Pausing a failing step.** If at least half of recent calls fail, the engine stops trying that step for two seconds, then lets a single call through to see whether it has recovered.
-- **A cap on work.** At most 48 requests use the models at once. Any more get popular listings straight away instead of joining a queue.
-- **Database down.** Visitors already in memory keep their recommendations. New events get a clear `503`, because accepting an event that wasn't saved would be a lie. The shop tells the visitor.
+- **A cap on work.** At most 48 requests use the models at once. Any more get popular listings straight away instead of joining a queue. Time spent waiting for a free thread never counts as a model failure.
+- **Database down.** Visitors already in memory keep their recommendations. Others get popular listings, after at most a fraction of a second. New events get a clear `503`, because accepting an event that wasn't saved would be a lie. The shop tells the visitor.
+- **Database slow.** Only so many requests may wait for it at once, so it can't use up every web thread and take recommendations down with it.
 
-Every row has a test that causes the failure on purpose. The same switches work in a running engine when `CURIO_FAULTS_ENABLED=true`, which is handy for a demo.
+Every level and every case above has a test that causes it on purpose, and the [failure drills](results/speed.md) do the same under load. The same switches work in a running engine when `CURIO_FAULTS_ENABLED=true`, which is handy for a demo.
 
 ## Releases
 
-One training run produces four releases, one for each step up from "most popular". Each folder holds listing vectors, related groups, popularity, the models as ONNX files, a manifest with a fingerprint of every file, and **worked examples**: 24 invented histories with the exact lists Python got for them.
+One training run produces four releases, one for each step up from "most popular". Each folder holds listing vectors, related groups, popularity, the models as ONNX files, a manifest with a fingerprint of every file, and **worked examples**: a set of invented histories with the exact lists Python got for them.
 
 Before a release goes live, the engine:
 
 1. checks every file against its fingerprint,
 2. checks that sizes and shapes fit together,
-3. answers the worked examples and compares its lists with Python's.
+3. answers the worked examples and compares its lists with Python's, place by place.
 
-If anything differs, the switch is refused and the current release keeps serving. This is how the Java and Python versions of the same calculation stay the same.
+Rounding can swap two listings with nearly equal scores, so one place in ten may differ. Anything more and the switch is refused, while the current release keeps serving. This is how the Java and Python versions of the same calculation stay the same.
 
-**Switching** loads the new release next to the old one, then swaps a single reference. Each request holds a lease on the release it started with, and the old models are freed when the last lease ends. No request sees a half-loaded release, and none is dropped.
+**Switching** loads the new release next to the old one, then swaps a single reference. Each request holds a lease on the release it started with, and the old models are freed when the last lease ends. No request sees a half-loaded release, and none is dropped. New listings are read into the database just before the swap.
 
 **Rolling back** is the same thing in reverse: `curio releases previous`.
 
@@ -88,7 +91,8 @@ If anything differs, the switch is refused and the current release keeps serving
 
 ## What it doesn't do
 
-- It runs as a single engine. If that process stops, recommendations stop until it restarts.
+- It runs as a single engine. If that process stops, recommendations stop until it restarts, and it needs the database to start.
+- Events are kept until a visitor clears them. Nothing removes old ones.
 - Models are trained by hand, not on a schedule. New listings need a new release.
 - There are no accounts. A visitor is a random id kept in the browser, and "Clear trail" deletes everything stored under it.
 - There is no login on the engine. Docker publishes it to this machine only, and the admin port must never be public.

@@ -3,7 +3,7 @@
     uv run --extra gpu python experiments/sweep.py towers
     uv run --extra gpu python experiments/sweep.py ranker --tower data/mercari/models/tower.pt
 
-Results go to docs/results/tuning.json. Finished rows are skipped, so it can be stopped and resumed.
+Results go to docs/results/tuning.json and tuning.md. Finished rows are skipped, so it can be stopped and resumed.
 The final test days are never touched here.
 """
 
@@ -55,6 +55,37 @@ RANKER: dict[str, tuple[str, dict]] = {
     "shrink 30": ("collaborative", {"shrink": 30.0}),
     "shrink 3": ("collaborative", {"shrink": 3.0}),
 }
+
+
+COLUMNS = {
+    "match_recall@200": "Two-tower, first 200",
+    "match": "Two-tower",
+    "ranked": "+ ranker",
+    "served": "+ variety rule",
+    "group": "Collaborative",
+}
+
+
+def page(table: dict) -> str:
+    """The table as a page, with each change shown against the row it started from."""
+    lines = [
+        "# Settings tried",
+        "",
+        "Each row changes one thing and is scored on the tuning days (May 24 to 26). The numbers are "
+        "Recall@10 in percent, except the first column, which is Recall@200. Differences under about "
+        "half a point are within the noise of which shoppers were sampled.",
+    ]
+    for part, title in (("towers", "Two-tower model"), ("ranker", "Everything after it")):
+        rows = table.get(part)
+        if not rows:
+            continue
+        lines += ["", f"## {title}", "", "| Change | " + " | ".join(COLUMNS.values()) + " |"]
+        lines.append("|---|" + "---:|" * len(COLUMNS))
+        for name, row in rows.items():
+            cells = [f"{row[c] * 100:.1f}" if c in row else "" for c in COLUMNS]
+            shown = "Starting point" if name == "base" else name
+            lines.append(f"| {shown} | " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
 
 
 def main() -> None:
@@ -109,6 +140,7 @@ def main() -> None:
             "minutes": round((time.time() - started) / 60, 1),
         }
         out.write_text(json.dumps(table, indent=2) + "\n", "utf-8", newline="\n")
+        out.with_suffix(".md").write_text(page(table), "utf-8", newline="\n")
         print(name, done[name], flush=True)
         torch.cuda.empty_cache()
 

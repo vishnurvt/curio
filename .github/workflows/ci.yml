@@ -39,8 +39,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: ml/uv.lock
       - run: uv sync --locked --extra cpu
-      - run: uv run --no-sync ruff check
-      - run: uv run --no-sync ruff format --check
+      - run: uv run --no-sync ruff check --config pyproject.toml . ../ops
+      - run: uv run --no-sync ruff format --check --config pyproject.toml . ../ops
       - run: uv run --no-sync mypy
       # Trains every model on made-up data, exports them and checks the exports.
       - run: uv run --no-sync pytest
