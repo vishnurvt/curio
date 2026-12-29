@@ -1,0 +1,369 @@
+"""Train the models in order and measure what each one adds.
+
+There are two runs of one recipe. Every choice is made on the tuning run. The final run shifts all
+dates three days later and is scored once, at the end.
+
+    tuning:  towers learn from May 1-18, ranker from May 19-23, scored on May 24-26
+    final:   towers learn from May 1-21, ranker from May 22-26, scored on May 27-30
+
+The question asked is always the same: given what a shopper did before they first met a listing,
+would we have suggested it? The right answer is a listing they went on to like, cart, offer on or
+buy. Listings, popularity and related groups are frozen at the start of the scored days, but the
+shopper's own history is up to the second, as it is when serving.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+import torch
+from torch import Tensor
+
+from curio.dataset import Events, Listings, Snapshot, SnapshotSettings, Warehouse, seconds
+from curio.history import Examples, build_examples
+from curio.metrics import (
+    NOT_FOUND,
+    Estimate,
+    bootstrap_mean,
+    compare,
+    coverage,
+    ndcg_at,
+    per_shopper,
+    recall_at,
+)
+from curio.models.collaborative import CollaborativeSettings, RelatedGroups, fit_related_groups
+from curio.models.ranker import Ranker, RankerSettings, train_ranker
+from curio.models.two_tower import TwoTower, TwoTowerSettings, encode_listings, train_two_tower
+from curio.recommend import (
+    Batch,
+    Candidates,
+    Catalogue,
+    HistoryLookup,
+    ServingSettings,
+    features,
+    full_rank,
+    gather,
+    rank_candidates,
+    spread_out,
+    visitor_vectors,
+)  # fmt: skip
+
+METHODS = {
+    "popular": "Most popular",
+    "popular_in_category": "Most popular in the shopper's categories",
+    "group": "Collaborative filtering",
+    "match": "Two-tower",
+    "ranked": "Two-tower + ranker",
+    "served": "Two-tower + ranker + variety rule",
+}
+
+
+@dataclass(frozen=True)
+class Dates:
+    name: str
+    start: str
+    towers_end: str
+    ranker_end: str
+    scored_end: str
+
+
+TUNING = Dates("tuning", "2023-05-01", "2023-05-19", "2023-05-24", "2023-05-27")
+FINAL = Dates("final", "2023-05-01", "2023-05-22", "2023-05-27", "2023-05-31")
+
+
+@dataclass(frozen=True)
+class Settings:
+    snapshot: SnapshotSettings = field(default_factory=SnapshotSettings)
+    collaborative: CollaborativeSettings = field(default_factory=CollaborativeSettings)
+    two_tower: TwoTowerSettings = field(default_factory=TwoTowerSettings)
+    ranker: RankerSettings = field(default_factory=RankerSettings)
+    serving: ServingSettings = field(default_factory=ServingSettings)
+    max_per_shopper: int = 10  # questions per shopper when training the ranker and scoring
+    ranker_examples: int = 60_000
+
+
+@dataclass
+class World:
+    """The data shared by every run."""
+
+    warehouse: Warehouse
+    events: Events
+    listings: Listings
+
+    @classmethod
+    def load(cls, warehouse: Warehouse) -> World:
+        return cls(warehouse, warehouse.events(), warehouse.listings())
+
+    def known_items(self, before: int) -> np.ndarray:
+        return np.unique(self.events.item[self.events.at < before])
+
+
+def limit_per_shopper(ex: Examples, limit: int, seed: int = 11) -> Examples:
+    """Keep a random few questions per shopper, so heavy users don't take over."""
+    rng = np.random.default_rng(seed)
+    order = np.lexsort((rng.random(len(ex)), ex.shopper))
+    shopper = ex.shopper[order]
+    place = np.arange(len(order)) - np.searchsorted(shopper, shopper, side="left")
+    return ex.take(np.sort(order[place < limit]))
+
+
+def strong_questions(
+    world: World, start: int, end: int, items: np.ndarray, settings: Settings
+) -> Examples:
+    allowed = np.zeros(len(world.listings), bool)
+    allowed[items] = True
+    e = world.events
+    found = build_examples(
+        e.shopper, e.item, e.at, e.strength, start, end, allowed=allowed, strong_only=True
+    )
+    return limit_per_shopper(found, settings.max_per_shopper)
+
+
+def make_catalogue(
+    world: World, snapshot: Snapshot, tower: TwoTower, related: RelatedGroups,
+    settings: Settings, device: torch.device,
+) -> Catalogue:  # fmt: skip
+    vectors = encode_listings(tower, world.listings, snapshot.items, device)
+    return Catalogue(snapshot, world.listings, vectors, related, settings.collaborative, device)
+
+
+def make_lookup(
+    world: World, catalogue: Catalogue, tower: TwoTower, ex: Examples, device: torch.device
+) -> HistoryLookup:
+    rows = np.unique(ex.items[ex.items >= 0])
+    return HistoryLookup(
+        world.listings, catalogue, rows, encode_listings(tower, world.listings, rows, device)
+    )
+
+
+def _chunks(n: int, size: int) -> list[np.ndarray]:
+    return [np.arange(i, min(i + size, n)) for i in range(0, n, size)]
+
+
+def ranker_batches(
+    catalogue: Catalogue, lookup: HistoryLookup, tower: TwoTower, ex: Examples, settings: Settings
+) -> tuple[list[tuple[Tensor, Tensor, Tensor, Tensor]], float]:
+    """Feature batches for the questions whose right answer was among the candidates."""
+    batches, found_total = [], 0
+    target_place = lookup.place[ex.target]
+    for index in _chunks(len(ex), settings.ranker.batch_size):
+        batch = lookup.batch(ex.take(index))
+        candidates, _ = gather(
+            catalogue, batch, visitor_vectors(tower.visitor, batch), settings.serving
+        )
+        goal = torch.from_numpy(target_place[index]).to(catalogue.device)
+        is_goal = candidates.place == goal[:, None]
+        found = is_goal.any(1)
+        found_total += int(found.sum())
+        if found.any():
+            kept = Candidates(
+                candidates.place[found], candidates.match[found], candidates.group[found]
+            )
+            part = _pick(batch, found)
+            batches.append(
+                (
+                    features(catalogue, part, kept).cpu(),
+                    kept.mask.cpu(),
+                    is_goal[found].float().argmax(1).cpu(),
+                    torch.ones(int(found.sum())),
+                )
+            )
+    return batches, found_total / max(len(ex), 1)
+
+
+def _pick(batch: Batch, rows: Tensor) -> Batch:
+    return Batch(**{name: value[rows] for name, value in vars(batch).items()})
+
+
+@dataclass
+class Scores:
+    """Where each method placed the right answer, one entry per question."""
+
+    shopper: np.ndarray
+    seen: np.ndarray
+    ranks: dict[str, np.ndarray]
+    lists: dict[str, np.ndarray]
+    candidate_rank: np.ndarray
+    catalogue_size: int
+
+    def metric(self, method: str, name: str, rows: np.ndarray | None = None) -> np.ndarray:
+        kind, k = name.split("@")
+        rank = self.ranks[method] if rows is None else self.ranks[method][rows]
+        return {"recall": recall_at, "ndcg": ndcg_at}[kind](rank, int(k))
+
+    def estimate(self, method: str, name: str, rows: np.ndarray | None = None) -> Estimate:
+        shopper = self.shopper if rows is None else self.shopper[rows]
+        return bootstrap_mean(per_shopper(self.metric(method, name, rows), shopper)[1])
+
+    def gain(self, method: str, base: str, name: str) -> Estimate:
+        return compare(self.metric(method, name), self.metric(base, name), self.shopper)
+
+    def coverage(self, method: str) -> float:
+        return coverage(self.lists[method], self.catalogue_size)
+
+
+@torch.no_grad()
+def score(
+    catalogue: Catalogue, lookup: HistoryLookup, tower: TwoTower, ranker: Ranker | None,
+    ex: Examples, settings: Settings, batch_size: int = 256,
+) -> Scores:  # fmt: skip
+    ranks: dict[str, list[np.ndarray]] = {m: [] for m in METHODS}
+    lists: dict[str, list[np.ndarray]] = {m: [] for m in METHODS}
+    candidate_rank = []
+    group, brand = catalogue.group.cpu().numpy(), catalogue.brand.cpu().numpy()
+    length = settings.serving.list_length
+    target_place = lookup.place[ex.target]
+    for index in _chunks(len(ex), batch_size):
+        batch = lookup.batch(ex.take(index))
+        goal = torch.from_numpy(target_place[index]).to(catalogue.device)
+        candidates, by_source = gather(
+            catalogue, batch, visitor_vectors(tower.visitor, batch), settings.serving
+        )
+        by_source["popular"] = catalogue.popular_scores(len(index))
+        floors = {"popular": None, "popular_in_category": 0.0, "group": 0.0, "match": None}
+        for method, floor in floors.items():
+            hidden = catalogue.hide_seen(by_source[method], batch)
+            ranks[method].append(full_rank(hidden, goal, floor))
+            top = torch.topk(hidden, min(length, hidden.shape[1]), dim=1)
+            shown = torch.where(top.values > (-1e30 if floor is None else floor), top.indices, -1)
+            lists[method].append(shown.cpu().numpy())
+
+        order, _ = rank_candidates(ranker, catalogue, batch, candidates)
+        order_np, goal_np = order.cpu().numpy(), target_place[index]
+        ranks["ranked"].append(_place_in(order_np, goal_np))
+        lists["ranked"].append(order_np[:, :length])
+        served = np.full((len(index), length), -1, np.int64)
+        for row in range(len(index)):
+            real = order_np[row][order_np[row] >= 0]
+            shown = spread_out(real, group, brand, settings.serving)
+            served[row, : len(shown)] = shown
+        ranks["served"].append(_place_in(served, goal_np))
+        lists["served"].append(served)
+        candidate_rank.append(_place_in(candidates.place.cpu().numpy(), goal_np))
+    return Scores(
+        shopper=ex.shopper,
+        seen=ex.seen,
+        ranks={m: np.concatenate(r) for m, r in ranks.items()},
+        lists={m: np.concatenate(r) for m, r in lists.items()},
+        candidate_rank=np.concatenate(candidate_rank),
+        catalogue_size=len(catalogue),
+    )
+
+
+def _place_in(lists: np.ndarray, target: np.ndarray) -> np.ndarray:
+    hit = lists == target[:, None]
+    return np.where(hit.any(1), hit.argmax(1) + 1, NOT_FOUND)
+
+
+@dataclass
+class RunResult:
+    dates: Dates
+    settings: Settings
+    tower: TwoTower
+    ranker: Ranker
+    catalogue: Catalogue
+    related: RelatedGroups
+    snapshot: Snapshot
+    lookup: HistoryLookup
+    questions: Examples
+    scores: Scores
+    new_scores: Scores | None
+    facts: dict[str, float]
+
+
+def train_tower(
+    world: World, dates: Dates, settings: Settings, device: torch.device, log=print
+) -> TwoTower:
+    e, end = world.events, seconds(dates.towers_end)
+    examples = build_examples(e.shopper, e.item, e.at, e.strength, seconds(dates.start), end)
+    log(f"  {len(examples):,} first meetings to learn from")
+
+    def on_epoch(epoch: int, _model: TwoTower, facts: dict[str, float]) -> None:
+        log(f"  towers, pass {epoch + 1}: loss {facts['loss']:.4f}, {facts['seconds']:.0f}s")
+
+    return train_two_tower(
+        examples, world.listings, world.known_items(end), settings.two_tower, device, on_epoch
+    )
+
+
+def run(
+    world: World,
+    dates: Dates,
+    settings: Settings,
+    device: torch.device,
+    tower: TwoTower | None = None,
+    log=print,
+) -> RunResult:
+    started = time.time()
+    log(f"{dates.name} run")
+    tower = tower or train_tower(world, dates, settings, device, log)
+    towers_end, ranker_end = seconds(dates.towers_end), seconds(dates.ranker_end)
+
+    # The ranker learns from days the towers have not seen, as it will when serving.
+    snapshot = world.warehouse.snapshot(dates.towers_end, settings.snapshot)
+    related = fit_related_groups(world.events, world.listings, towers_end, settings.collaborative)
+    catalogue = make_catalogue(world, snapshot, tower, related, settings, device)
+    questions = strong_questions(world, towers_end, ranker_end, snapshot.items, settings)
+    questions = questions.take(np.flatnonzero(questions.seen > 0))
+    if len(questions) > settings.ranker_examples:
+        pick = np.random.default_rng(3).choice(len(questions), settings.ranker_examples, False)
+        questions = questions.take(np.sort(pick))
+    lookup = make_lookup(world, catalogue, tower, questions, device)
+    batches, found = ranker_batches(catalogue, lookup, tower, questions, settings)
+    log(f"  ranker: {len(questions):,} questions, {found:.1%} have the answer among candidates")
+    ranker = train_ranker(batches, settings.ranker, device)
+    del batches, catalogue, lookup
+
+    snapshot = world.warehouse.snapshot(dates.ranker_end, settings.snapshot)
+    related = fit_related_groups(world.events, world.listings, ranker_end, settings.collaborative)
+    catalogue = make_catalogue(world, snapshot, tower, related, settings, device)
+    scored_end = seconds(dates.scored_end)
+    questions = strong_questions(world, ranker_end, scored_end, snapshot.items, settings)
+    with_history = questions.take(np.flatnonzero(questions.seen > 0))
+    lookup = make_lookup(world, catalogue, tower, with_history, device)
+    scores = score(catalogue, lookup, tower, ranker, with_history, settings)
+    facts = {
+        "catalogue": len(snapshot.items),
+        "questions": len(with_history),
+        "shoppers": len(np.unique(with_history.shopper)),
+        "without_history": float((questions.seen == 0).mean()),
+        "candidates_found": float((scores.candidate_rank != NOT_FOUND).mean()),
+    }
+    new_scores = score_new_listings(world, dates, settings, tower, related, device)
+    facts["minutes"] = (time.time() - started) / 60
+    log(f"  scored {len(with_history):,} questions, {facts['minutes']:.1f} min in all")
+    return RunResult(
+        dates, settings, tower, ranker, catalogue, related, snapshot, lookup, with_history, scores,
+        new_scores, facts,
+    )  # fmt: skip
+
+
+def score_new_listings(
+    world: World, dates: Dates, settings: Settings, tower: TwoTower, related: RelatedGroups,
+    device: torch.device, limit: int = 200_000,
+) -> Scores | None:  # fmt: skip
+    """The same question for listings nobody had met before the scored days.
+
+    All candidates are equally new here. Mixing them with known listings would be unfair in our
+    favour: a listing with no past activity can only be in the data because it gets some later.
+    """
+    start, end = seconds(dates.ranker_end), seconds(dates.scored_end)
+    ls = world.listings
+    rows = np.flatnonzero((ls.first_seen >= start) & (ls.first_seen < end)).astype(np.int32)
+    if len(rows) > limit:
+        rows = np.sort(np.random.default_rng(5).choice(rows, limit, replace=False))
+    if len(rows) == 0:
+        return None
+    snapshot = Snapshot(start, rows, np.zeros(len(rows), np.float32))
+    questions = strong_questions(world, start, end, rows, settings)
+    questions = questions.take(np.flatnonzero(questions.seen > 0))
+    if len(questions) == 0:
+        return None
+    no_popularity = replace(
+        settings, collaborative=replace(settings.collaborative, popularity_weight=0.0)
+    )
+    catalogue = make_catalogue(world, snapshot, tower, related, no_popularity, device)
+    lookup = make_lookup(world, catalogue, tower, questions, device)
+    return score(catalogue, lookup, tower, None, questions, no_popularity)
