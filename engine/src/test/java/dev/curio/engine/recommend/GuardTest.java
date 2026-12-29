@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class GuardTest {
 
     private final ThreadPoolExecutor threads =
-            new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<>());
+            new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
 
     @AfterEach
     void stop() {
@@ -57,27 +57,28 @@ class GuardTest {
                         throw new IllegalStateException("broken");
                     }))
                     .isEqualTo(Failure.ERROR);
-            settle();
         }
         assertThat(failureOf(guard, cancellation -> "never runs")).isEqualTo(Failure.PAUSED);
     }
 
     @Test
     void saysSoWhenAllThreadsAreBusyWithoutBlamingTheStep() throws Exception {
-        Guard guard = guard(5000);
+        ThreadPoolExecutor full = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new SynchronousQueue<>());
         CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch running = new CountDownLatch(1);
-        threads.submit(() -> {
-            running.countDown();
-            release.await();
-            return null;
-        });
-        running.await();
-        for (int i = 0; i < 20; i++) {
-            assertThat(failureOf(guard, cancellation -> "x")).isEqualTo(Failure.BUSY);
+        try {
+            full.submit(() -> {
+                release.await();
+                return null;
+            });
+            Guard guard = new Guard(full, Duration.ofSeconds(5), breaker());
+            for (int i = 0; i < 20; i++) {
+                assertThat(failureOf(guard, cancellation -> "x")).isEqualTo(Failure.BUSY);
+            }
+            assertThat(guard.breaker().state()).isEqualTo(CircuitBreaker.State.CLOSED);
+        } finally {
+            release.countDown();
+            full.shutdownNow();
         }
-        assertThat(guard.breaker().state()).isEqualTo(CircuitBreaker.State.CLOSED);
-        release.countDown();
     }
 
     @Test
@@ -89,7 +90,7 @@ class GuardTest {
                 release.await();
                 return null;
             });
-            CircuitBreaker breaker = new CircuitBreaker(10, 4, 0.5, Duration.ofMinutes(1), System::nanoTime);
+            CircuitBreaker breaker = breaker();
             Guard guard = new Guard(queueing, Duration.ofMillis(5), breaker);
             for (int i = 0; i < 12; i++) {
                 assertThat(failureOf(guard, cancellation -> "x")).isEqualTo(Failure.BUSY);
@@ -102,18 +103,11 @@ class GuardTest {
     }
 
     private Guard guard(long limitMillis) {
-        return new Guard(
-                threads,
-                Duration.ofMillis(limitMillis),
-                new CircuitBreaker(10, 4, 0.5, Duration.ofMinutes(1), System::nanoTime));
+        return new Guard(threads, Duration.ofMillis(limitMillis), breaker());
     }
 
-    /** With no queue, the single thread needs a moment before it accepts the next step. */
-    private void settle() {
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        while (threads.getActiveCount() > 0 && System.nanoTime() < end) {
-            Thread.onSpinWait();
-        }
+    private static CircuitBreaker breaker() {
+        return new CircuitBreaker(10, 4, 0.5, Duration.ofMinutes(1), System::nanoTime);
     }
 
     private static Failure failureOf(Guard guard, Guard.Step<Object> step) {
