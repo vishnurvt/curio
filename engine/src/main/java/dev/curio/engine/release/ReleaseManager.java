@@ -43,8 +43,8 @@ public class ReleaseManager {
     private final List<Runnable> listeners = new ArrayList<>();
 
     public ReleaseManager(CurioProperties properties, ReleaseLoader loader, JsonMapper json) {
-        this.folder = properties.releases().folder().toAbsolutePath().normalize();
-        this.stateFile = properties.releases().stateFile().toAbsolutePath().normalize();
+        this.folder = properties.releases().folderPath();
+        this.stateFile = properties.releases().stateFilePath();
         this.loader = loader;
         this.json = json;
         start();

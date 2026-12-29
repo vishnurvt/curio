@@ -41,7 +41,7 @@ class CatalogImporter {
 
     CatalogImporter(DataSource dataSource, CurioProperties properties) {
         this.dataSource = dataSource;
-        this.file = properties.releases().folder().resolve("catalogue").resolve("listings.csv");
+        this.file = properties.releases().folderPath().resolve("catalogue").resolve("listings.csv");
     }
 
     /** True when something was imported. */

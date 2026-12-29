@@ -2,6 +2,7 @@ package dev.curio.engine;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -21,7 +22,19 @@ public record CurioProperties(
      * @param folder where releases live, one folder per version
      * @param stateFile remembers which version is live across restarts
      */
-    public record Releases(@NotNull Path folder, @NotNull Path stateFile) {}
+    public record Releases(
+            @NotBlank String folder, @NotBlank String stateFile) {
+
+        // Kept as text because Spring turns a relative path into a class path lookup.
+
+        public Path folderPath() {
+            return Path.of(folder).toAbsolutePath().normalize();
+        }
+
+        public Path stateFilePath() {
+            return Path.of(stateFile).toAbsolutePath().normalize();
+        }
+    }
 
     /**
      * @param matchLimit most time the visitor model and the vector search may take

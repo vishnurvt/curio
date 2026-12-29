@@ -40,7 +40,7 @@ class RecommendationController {
 
     record RecommendedItem(@JsonUnwrapped Listing listing, Reason reason) {}
 
-    record TrailItem(@JsonUnwrapped Listing listing, boolean liked) {}
+    record TrailItem(@JsonUnwrapped Listing listing, String interest) {}
 
     /**
      * @param level which part of the engine produced the list
@@ -130,7 +130,7 @@ class RecommendationController {
         return history.entries().stream()
                 .map(entry -> {
                     Listing listing = listings.find(entry.itemId());
-                    return listing == null ? null : new TrailItem(listing, entry.strength() >= 2);
+                    return listing == null ? null : new TrailItem(listing, lower(entry.interest()));
                 })
                 .filter(Objects::nonNull)
                 .limit(TRAIL)

@@ -45,9 +45,14 @@ class DatabaseDownTest extends EngineTest {
             Reply lost = act(known, item, "like");
             assertThat(lost.status()).isEqualTo(503);
             assertThat(Duration.between(tried, Instant.now())).isLessThan(Duration.ofSeconds(5));
-            assertThat(recommend(known).body().get("trail").get(0).get("liked").asBoolean())
+            assertThat(recommend(known)
+                            .body()
+                            .get("trail")
+                            .get(0)
+                            .get("interest")
+                            .asString())
                     .as("an event that wasn't saved doesn't count")
-                    .isFalse();
+                    .isEqualTo("viewed");
         } finally {
             DATABASE.getDockerClient()
                     .unpauseContainerCmd(DATABASE.getContainerId())
@@ -58,7 +63,7 @@ class DatabaseDownTest extends EngineTest {
         while (act(known, item, "like").status() != 201) {
             assertThat(Instant.now()).as("recovers by itself").isBefore(end);
         }
-        assertThat(recommend(known).body().get("trail").get(0).get("liked").asBoolean())
-                .isTrue();
+        assertThat(recommend(known).body().get("trail").get(0).get("interest").asString())
+                .isEqualTo("liked");
     }
 }

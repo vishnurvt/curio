@@ -82,11 +82,12 @@ class ApiTest extends EngineTest {
     void likesCanBeTakenBack() {
         long item = anItem(2);
         act(visitor, item, "like");
-        assertThat(recommend(visitor).body().get("trail").get(0).get("liked").asBoolean())
-                .isTrue();
+        assertThat(interest()).isEqualTo("liked");
+        assertThat(get(visitor, "/v1/visitor").body().get("liked").get(0).asLong())
+                .isEqualTo(item);
         act(visitor, item, "unlike");
-        assertThat(recommend(visitor).body().get("trail").get(0).get("liked").asBoolean())
-                .isFalse();
+        assertThat(interest()).isEqualTo("viewed");
+        assertThat(get(visitor, "/v1/visitor").body().get("liked")).isEmpty();
     }
 
     @Test
@@ -192,6 +193,10 @@ class ApiTest extends EngineTest {
                 .contains("curio_release{")
                 .contains("curio_breaker_open{");
         assertThat(get(visitor, "/actuator/releases").status()).isEqualTo(404);
+    }
+
+    private String interest() {
+        return recommend(visitor).body().get("trail").get(0).get("interest").asString();
     }
 
     private long anItem(int n) {
