@@ -71,6 +71,28 @@ test("browsing can be filtered, sorted and continued", async ({ page }) => {
   await expect(browse.getByRole("heading", { level: 3 })).toHaveCount(48);
 });
 
+test("going back returns to the same place, and a new visit starts at the top", async ({
+  page,
+}) => {
+  const top = () => page.evaluate(() => Math.round(window.scrollY));
+  await open(page);
+  const browse = page.getByRole("region", { name: "Browse" });
+  const target = browse.getByRole("heading", { level: 3 }).nth(12);
+  await target.scrollIntoViewIfNeeded();
+  const before = await top();
+  expect(before).toBeGreaterThan(200);
+  await target.getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(await top()).toBe(0);
+  await page.goBack();
+  await expect.poll(top).toBeGreaterThan(200);
+
+  await page.goto("/");
+  await expect(cards(page).first()).toBeVisible();
+  await expect(browse.getByRole("heading", { level: 3 }).first()).toBeVisible();
+  expect(await top()).toBe(0);
+});
+
 test("everything works from the keyboard", async ({ page }) => {
   await open(page);
   await page.keyboard.press("Tab");

@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { Link, Outlet, ScrollRestoration } from "react-router";
+import { SCROLL_KEY } from "../lib/scroll";
 import { useShopper } from "../lib/shopper";
 
 export function Shell() {
@@ -34,7 +35,7 @@ export function Shell() {
           </p>
         )}
       </div>
-      <ScrollRestoration />
+      <ScrollRestoration storageKey={SCROLL_KEY} />
     </>
   );
 }
