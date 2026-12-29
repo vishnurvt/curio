@@ -52,7 +52,12 @@
       "popular_candidates": 50,
       "list_length": 48,
       "max_per_group": 3,
-      "max_per_brand": 6
+      "max_per_brand": 6,
+      "page_length": 9,
+      "shared_interests": 3,
+      "places_each": 1,
+      "places_each_new": 2,
+      "new_visitor_below": 10
     },
     "yardsticks": {
       "title_decay": 0.5,
@@ -66,16 +71,18 @@
     "questions": 19760,
     "shoppers": 10452,
     "without_history": 0.0222,
-    "candidates_found": 0.6044,
+    "candidates_found": 0.6043,
     "chance": 0.0001,
+    "interests_shown_varied": 0.4745,
+    "interests_shown_served": 1.0,
     "liked": 156240,
     "liked_in_catalogue": 0.1365,
     "liked_unknown_before": 0.5268,
     "swapped_popular": 0.0007,
-    "swapped_match": 0.0003,
+    "swapped_match": 0.0004,
     "swapped_ranked": 0.0004,
     "swapped_served": 0.0004,
-    "minutes": 17.9099
+    "minutes": 23.7896
   },
   "methods": {
     "popular": {
@@ -145,42 +152,55 @@
     },
     "match": {
       "recall@10": {
-        "value": 0.21214,
-        "low": 0.20527,
-        "high": 0.21919
+        "value": 0.2134,
+        "low": 0.20646,
+        "high": 0.22036
       },
       "ndcg@10": {
-        "value": 0.12435,
-        "low": 0.11954,
-        "high": 0.12897
+        "value": 0.12488,
+        "low": 0.12011,
+        "high": 0.1294
       },
-      "coverage": 0.8359
+      "coverage": 0.8371
     },
     "ranked": {
       "recall@10": {
-        "value": 0.2409,
-        "low": 0.23315,
-        "high": 0.24802
+        "value": 0.24323,
+        "low": 0.23556,
+        "high": 0.25042
       },
       "ndcg@10": {
-        "value": 0.14452,
-        "low": 0.13944,
-        "high": 0.14944
+        "value": 0.14516,
+        "low": 0.14021,
+        "high": 0.15013
       },
-      "coverage": 0.7987
+      "coverage": 0.7994
+    },
+    "varied": {
+      "recall@10": {
+        "value": 0.21646,
+        "low": 0.20934,
+        "high": 0.22364
+      },
+      "ndcg@10": {
+        "value": 0.13625,
+        "low": 0.13128,
+        "high": 0.14131
+      },
+      "coverage": 0.6877
     },
     "served": {
       "recall@10": {
-        "value": 0.21228,
-        "low": 0.20508,
-        "high": 0.21955
+        "value": 0.20578,
+        "low": 0.19877,
+        "high": 0.21282
       },
       "ndcg@10": {
-        "value": 0.13491,
-        "low": 0.12984,
-        "high": 0.1401
+        "value": 0.13293,
+        "low": 0.12796,
+        "high": 0.13797
       },
-      "coverage": 0.6873
+      "coverage": 0.689
     }
   },
   "gains": {
@@ -210,74 +230,86 @@
     },
     "match over group": {
       "recall@10": {
-        "value": 0.17288,
-        "low": 0.1656,
-        "high": 0.1801
+        "value": 0.17414,
+        "low": 0.16688,
+        "high": 0.18129
       },
       "ndcg@10": {
-        "value": 0.10377,
-        "low": 0.0989,
-        "high": 0.10866
+        "value": 0.1043,
+        "low": 0.09949,
+        "high": 0.10908
       }
     },
     "ranked over match": {
       "recall@10": {
-        "value": 0.02877,
-        "low": 0.02411,
-        "high": 0.03325
+        "value": 0.02983,
+        "low": 0.02523,
+        "high": 0.03462
       },
       "ndcg@10": {
-        "value": 0.02016,
-        "low": 0.01759,
-        "high": 0.02288
+        "value": 0.02028,
+        "low": 0.01762,
+        "high": 0.02297
       }
     },
-    "served over ranked": {
+    "varied over ranked": {
       "recall@10": {
-        "value": -0.02862,
-        "low": -0.03277,
-        "high": -0.0244
+        "value": -0.02677,
+        "low": -0.03102,
+        "high": -0.02277
       },
       "ndcg@10": {
-        "value": -0.0096,
-        "low": -0.01102,
-        "high": -0.00818
+        "value": -0.00891,
+        "low": -0.01036,
+        "high": -0.00753
+      }
+    },
+    "served over varied": {
+      "recall@10": {
+        "value": -0.01068,
+        "low": -0.01283,
+        "high": -0.00874
+      },
+      "ndcg@10": {
+        "value": -0.00333,
+        "low": -0.00396,
+        "high": -0.00274
       }
     },
     "match over item_to_item": {
       "recall@10": {
-        "value": 0.14399,
-        "low": 0.13649,
-        "high": 0.15109
+        "value": 0.14526,
+        "low": 0.13797,
+        "high": 0.15263
       },
       "ndcg@10": {
-        "value": 0.08597,
-        "low": 0.08101,
-        "high": 0.09085
+        "value": 0.0865,
+        "low": 0.08168,
+        "high": 0.09131
       }
     },
     "match over title": {
       "recall@10": {
-        "value": 0.05647,
-        "low": 0.05009,
-        "high": 0.0633
+        "value": 0.05773,
+        "low": 0.05139,
+        "high": 0.06459
       },
       "ndcg@10": {
-        "value": 0.02943,
-        "low": 0.02534,
-        "high": 0.03343
+        "value": 0.02996,
+        "low": 0.02602,
+        "high": 0.03396
       }
     },
     "served over title": {
       "recall@10": {
-        "value": 0.05661,
-        "low": 0.05018,
-        "high": 0.06314
+        "value": 0.05011,
+        "low": 0.04391,
+        "high": 0.05652
       },
       "ndcg@10": {
-        "value": 0.03999,
-        "low": 0.03591,
-        "high": 0.04408
+        "value": 0.038,
+        "low": 0.03387,
+        "high": 0.04216
       }
     }
   },
@@ -303,19 +335,19 @@
           "high": 0.17943
         },
         "match": {
-          "value": 0.1952,
-          "low": 0.16667,
-          "high": 0.22447
+          "value": 0.1982,
+          "low": 0.16892,
+          "high": 0.22748
         },
         "ranked": {
-          "value": 0.20571,
-          "low": 0.17643,
-          "high": 0.23575
+          "value": 0.21622,
+          "low": 0.18617,
+          "high": 0.24625
         },
         "served": {
-          "value": 0.19369,
-          "low": 0.16441,
-          "high": 0.22297
+          "value": 0.20571,
+          "low": 0.17492,
+          "high": 0.23498
         }
       }
     },
@@ -340,19 +372,19 @@
           "high": 0.20798
         },
         "match": {
-          "value": 0.23967,
-          "low": 0.21935,
-          "high": 0.26171
+          "value": 0.23922,
+          "low": 0.21813,
+          "high": 0.2611
         },
         "ranked": {
-          "value": 0.25883,
-          "low": 0.237,
-          "high": 0.28027
+          "value": 0.2642,
+          "low": 0.24221,
+          "high": 0.28597
         },
         "served": {
-          "value": 0.21669,
-          "low": 0.19681,
-          "high": 0.23717
+          "value": 0.2033,
+          "low": 0.18405,
+          "high": 0.22281
         }
       }
     },
@@ -377,19 +409,19 @@
           "high": 0.1747
         },
         "match": {
-          "value": 0.22845,
-          "low": 0.2161,
-          "high": 0.24108
+          "value": 0.22729,
+          "low": 0.21461,
+          "high": 0.23959
         },
         "ranked": {
-          "value": 0.26023,
-          "low": 0.24679,
-          "high": 0.27364
+          "value": 0.26301,
+          "low": 0.24972,
+          "high": 0.27629
         },
         "served": {
-          "value": 0.22975,
-          "low": 0.21721,
-          "high": 0.24181
+          "value": 0.22507,
+          "low": 0.2123,
+          "high": 0.23753
         }
       }
     },
@@ -414,19 +446,19 @@
           "high": 0.15091
         },
         "match": {
-          "value": 0.19648,
-          "low": 0.18756,
-          "high": 0.20541
+          "value": 0.19972,
+          "low": 0.19041,
+          "high": 0.20865
         },
         "ranked": {
-          "value": 0.22881,
-          "low": 0.21932,
-          "high": 0.2378
+          "value": 0.22905,
+          "low": 0.21931,
+          "high": 0.23852
         },
         "served": {
-          "value": 0.20135,
-          "low": 0.19206,
-          "high": 0.20966
+          "value": 0.19329,
+          "low": 0.18421,
+          "high": 0.20151
         }
       }
     }
@@ -452,19 +484,19 @@
           "high": 0.23352
         },
         "match": {
-          "value": 0.29568,
-          "low": 0.28532,
-          "high": 0.30595
+          "value": 0.29637,
+          "low": 0.2854,
+          "high": 0.30645
         },
         "ranked": {
-          "value": 0.32258,
-          "low": 0.31145,
-          "high": 0.33318
+          "value": 0.32551,
+          "low": 0.31415,
+          "high": 0.33617
         },
         "served": {
-          "value": 0.28902,
-          "low": 0.2786,
-          "high": 0.29939
+          "value": 0.27917,
+          "low": 0.2688,
+          "high": 0.28971
         }
       }
     },
@@ -488,19 +520,19 @@
           "high": 0.12612
         },
         "match": {
-          "value": 0.17004,
-          "low": 0.16016,
-          "high": 0.18093
+          "value": 0.17116,
+          "low": 0.16082,
+          "high": 0.18159
         },
         "ranked": {
-          "value": 0.19195,
-          "low": 0.18112,
-          "high": 0.20353
+          "value": 0.19321,
+          "low": 0.1824,
+          "high": 0.20467
         },
         "served": {
-          "value": 0.16337,
-          "low": 0.15313,
-          "high": 0.17407
+          "value": 0.157,
+          "low": 0.14703,
+          "high": 0.16791
         }
       }
     },
@@ -524,19 +556,19 @@
           "high": 0.07383
         },
         "match": {
-          "value": 0.08461,
-          "low": 0.07071,
-          "high": 0.09874
+          "value": 0.08528,
+          "low": 0.07171,
+          "high": 0.09974
         },
         "ranked": {
-          "value": 0.11886,
-          "low": 0.10273,
-          "high": 0.13509
+          "value": 0.12019,
+          "low": 0.10451,
+          "high": 0.13721
         },
         "served": {
-          "value": 0.09517,
-          "low": 0.08094,
-          "high": 0.10974
+          "value": 0.09351,
+          "low": 0.07871,
+          "high": 0.10885
         }
       }
     },
@@ -560,19 +592,19 @@
           "high": 0.07704
         },
         "match": {
-          "value": 0.0887,
-          "low": 0.07489,
-          "high": 0.10221
+          "value": 0.09055,
+          "low": 0.07704,
+          "high": 0.10497
         },
         "ranked": {
-          "value": 0.13137,
-          "low": 0.11541,
-          "high": 0.14764
+          "value": 0.13229,
+          "low": 0.11633,
+          "high": 0.14887
         },
         "served": {
-          "value": 0.11234,
-          "low": 0.09791,
-          "high": 0.12769
+          "value": 0.11387,
+          "low": 0.09883,
+          "high": 0.12922
         }
       }
     }
@@ -593,9 +625,9 @@
         "high": 0.18801
       },
       "match": {
-        "value": 0.22633,
-        "low": 0.21983,
-        "high": 0.23294
+        "value": 0.2279,
+        "low": 0.22119,
+        "high": 0.23486
       }
     }
   }

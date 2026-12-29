@@ -361,7 +361,7 @@ function Compare({ explanation }: { explanation: Explanation }) {
       <p aria-live="polite">
         {chosen && METHODS[chosen].what}{" "}
         {score !== undefined &&
-          `In tests, its first ten held a listing the shopper went on to like ${percent(score)} of the time.`}
+          `In tests, its first ten held a listing the shopper went on to like ${percent(score)} of the time, before laying out the page.`}
       </p>
     </section>
   );

@@ -120,8 +120,10 @@ def report(summary: dict) -> str:
             if summary["run"] == "tuning"
             else [
                 "**These days were scored twice.** The first time was before the shared page existed. "
-                "That rule was then chosen on the tuning days, and this run was repeated once to "
-                "measure it. No other setting changed in between.",
+                "That rule was then chosen on the tuning days, and this second run measures it. No "
+                "other setting changed. The models were trained again, though, and training on a "
+                "graphics card never gives exactly the same model twice. That alone moved the ranker "
+                "from 24.09% to 24.32%.",
                 "",
             ]
         ),

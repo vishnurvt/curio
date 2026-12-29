@@ -433,7 +433,9 @@ describe("under the hood", () => {
     open();
     await finds();
     await show();
-    expect(panel()).toHaveTextContent("went on to like 24.0% of the time");
+    expect(panel()).toHaveTextContent(
+      "went on to like 24.0% of the time, before laying out the page",
+    );
     await userEvent.click(within(panel()).getByRole("button", { name: "Taste only" }));
     await waitFor(async () => expect(names(await finds())).toEqual(["Item 7"]));
     expect(panel()).toHaveTextContent("went on to like 21.0% of the time");
