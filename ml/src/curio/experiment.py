@@ -99,7 +99,7 @@ class Settings:
 SAMPLE_SETTINGS = Settings(
     snapshot=SnapshotSettings(active_days=7, min_shoppers=2),
     two_tower=TwoTowerSettings(
-        dim=32, title_dim=32, hidden=64, batch_size=256, extra_negatives=512, epochs=6
+        dim=64, title_dim=32, hidden=64, batch_size=256, extra_negatives=512, epochs=6
     ),
     ranker=RankerSettings(hidden=32, batch_size=64),
     serving=ServingSettings(max_per_group=6, max_per_brand=12),

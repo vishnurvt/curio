@@ -45,7 +45,7 @@ from curio.recommend import (
     visitor_vectors,
 )  # fmt: skip
 
-FORMAT = 1
+FORMAT = 2
 EXAMPLES = 24
 
 
@@ -67,6 +67,11 @@ STAGES = (
         "4-ranker", "Two-tower + ranker", "ranked", collaborative=True, two_tower=True, ranker=True
     ),
 )
+
+
+# The row in the results that scores each level the engine can answer from. All are measured before
+# the page rules, so that they can be compared.
+LEVELS = {"POPULAR": "popular", "RELATED": "group", "MATCHED": "match", "RANKED": "ranked"}
 
 
 @dataclass
@@ -108,6 +113,7 @@ def build_releases(
     folder.mkdir(parents=True, exist_ok=True)
     threshold = similar_threshold(parts.vectors)
     histories = example_histories(parts)
+    pattern = draw_pattern(parts.vectors)
     built = []
     for stage in stages:
         target = folder / stage.version
@@ -121,7 +127,9 @@ def build_releases(
             export_ranker(parts.ranker, draft / "ranker.onnx")
         cases = worked_examples(parts, stage, histories, threshold)
         (draft / "examples.json").write_text(json.dumps({"cases": cases}), "utf-8", newline="\n")
-        manifest = _manifest(draft, parts, stage, threshold, scores.get(stage.method, {}), source)
+        manifest = _manifest(draft, parts, stage, threshold, scores, source)
+        if stage.two_tower:
+            manifest["pattern"] = pattern
         (draft / "manifest.json").write_text(json.dumps(manifest, indent=2), "utf-8", newline="\n")
         shutil.rmtree(target, ignore_errors=True)
         draft.rename(target)
@@ -156,6 +164,12 @@ def _manifest(
     draft: Path, parts: Parts, stage: Stage, threshold: float, scores: dict, source: dict
 ) -> dict:
     serving = parts.serving
+    reached = {
+        "POPULAR": True,
+        "RELATED": stage.collaborative,
+        "MATCHED": stage.two_tower,
+        "RANKED": stage.ranker,
+    }
     files = {
         p.name: {"sha256": hashlib.sha256(p.read_bytes()).hexdigest(), "bytes": p.stat().st_size}
         for p in sorted(draft.iterdir())
@@ -193,9 +207,42 @@ def _manifest(
         },
         "features": list(FEATURES) if stage.ranker else [],
         "files": files,
-        "scores": scores,
+        "scores": scores.get(stage.method, {}),
+        "levelScores": {
+            level: scores[method]["recall@10"]["value"]
+            for level, method in LEVELS.items()
+            if reached[level] and method in scores
+        },
         "source": source,
     }
+
+
+def draw_pattern(vectors: np.ndarray, seed: int = 3, tries: int = 60_000) -> dict:
+    """How the shop draws a listing: one dot per number, on a square grid.
+
+    Numbers that rise and fall together are placed next to each other, so that alike listings get
+    alike shapes instead of scattered dots. Any order would be just as true. A dot has its full size
+    from `fullAt` up, which only the strongest few numbers of a typical listing reach.
+    """
+    rng = np.random.default_rng(seed)
+    dim = vectors.shape[1]
+    together = np.corrcoef(vectors[rng.integers(0, len(vectors), 20_000)].T)
+    side = int(np.ceil(np.sqrt(dim)))
+    spots = np.stack([np.arange(dim) % side, np.arange(dim) // side], axis=1)
+    distance = np.linalg.norm(spots[:, None] - spots[None], axis=2)
+    near = np.exp(-(distance**2) / 2) * (distance > 0)
+    order = rng.permutation(dim)
+
+    def neighbourly(at: int, order: np.ndarray) -> float:
+        return float((near[at] * together[order[at]][order]).sum())
+
+    for a, b in rng.integers(0, dim, (tries, 2)).tolist():
+        swapped = order.copy()
+        swapped[[a, b]] = order[[b, a]]
+        gain = neighbourly(a, swapped) + neighbourly(b, swapped)
+        if gain > neighbourly(a, order) + neighbourly(b, order):
+            order = swapped
+    return {"order": order.tolist(), "fullAt": round(float(np.quantile(np.abs(vectors), 0.95)), 4)}
 
 
 def example_histories(parts: Parts, count: int = EXAMPLES, seed: int = 21) -> Examples:

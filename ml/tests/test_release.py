@@ -12,7 +12,14 @@ from curio.history import HISTORY_LENGTH
 from curio.models.ranker import FEATURES
 from curio.models.two_tower import log_ages
 from curio.registry import EngineRefused, activate, ask_engine, live_release, record_run, register
-from curio.release import STAGES, build_releases, parts_of, slug, write_catalogue
+from curio.release import (
+    STAGES,
+    build_releases,
+    draw_pattern,
+    parts_of,
+    slug,
+    write_catalogue,
+)
 from curio.results import report, summarise
 
 
@@ -63,6 +70,10 @@ def test_releases_hold_what_their_stage_needs(built):
         assert ("ranker.onnx" in manifest["files"]) == stage.ranker
         assert ("related_index.npy" in manifest["files"]) == stage.collaborative
         assert manifest["scores"]["recall@10"]["value"] > 0
+        levels = ["POPULAR", "RELATED", "MATCHED", "RANKED"]
+        reached = 1 + stage.collaborative + stage.two_tower + stage.ranker
+        assert list(manifest["levelScores"]) == levels[:reached]
+        assert ("pattern" in manifest) == stage.two_tower
         ids = np.load(folder / "ids.npy")
         assert (np.diff(ids) > 0).all(), "the engine searches these in order"
     assert not list(built.glob(".*")), "no drafts left behind"
@@ -84,6 +95,22 @@ def test_worked_examples_are_complete(built):
         seen = {entry["itemId"] for entry in case["history"]}
         assert set(case["lists"]) == {"RELATED", "MATCHED", "RANKED"}
         assert not seen & set(case["lists"]["RANKED"])
+
+
+def test_the_dot_pattern_keeps_related_numbers_together():
+    rng = np.random.default_rng(1)
+    # Sixteen numbers in four families that rise and fall together, dealt out in turn.
+    vectors = np.repeat(rng.normal(size=(500, 4)), 4, axis=1)[
+        :, np.arange(16).reshape(4, 4).T.ravel()
+    ]
+    vectors += rng.normal(scale=0.1, size=vectors.shape)
+    pattern = draw_pattern(vectors, tries=5_000)
+    assert sorted(pattern["order"]) == list(range(16)), "every number is drawn exactly once"
+    family = np.array(pattern["order"]).reshape(4, 4) % 4
+    beside = (family[:, 1:] == family[:, :-1]).sum() + (family[1:] == family[:-1]).sum()
+    assert beside >= 12, "a random order has about 5 of these 24 neighbours in one family"
+    assert pattern == draw_pattern(vectors, tries=5_000)
+    assert 0 < pattern["fullAt"] < np.abs(vectors).max()
 
 
 @pytest.mark.parametrize(
