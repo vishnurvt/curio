@@ -24,6 +24,8 @@ export const options = {
   thresholds: {
     "http_req_duration{name:recommendations}": [`p(99)<${__ENV.LIMIT_MS || 50}`],
     http_req_failed: ["rate==0"],
+    "http_req_failed{name:recommendations}": ["rate==0"],
+    "http_req_failed{name:events}": ["rate>=0"],
     checks: ["rate==1"],
     dropped_iterations: ["count==0"],
     // Listed so that the summary shows them separately.
@@ -97,22 +99,37 @@ function any(list) {
 }
 
 export function handleSummary(data) {
-  const time = (name) => {
-    const v = data.metrics[`http_req_duration{name:${name}}`].values;
-    return ["med", "p(95)", "p(99)", "max"].map((k) => v[k].toFixed(1)).join(" / ");
-  };
+  const time = (name) => data.metrics[`http_req_duration{name:${name}}`].values;
   const count = (name) => (data.metrics[name] ? data.metrics[name].values.count || 0 : 0);
+  const failed = (name) => data.metrics[name].values.passes;
+  const summary = {
+    rate: RATE,
+    duration: __ENV.DURATION || "60s",
+    recommendations: time("recommendations"),
+    events: time("events"),
+    browsing: time("items"),
+    requests: data.metrics.http_reqs.values.count,
+    failed: failed("http_req_failed"),
+    failedRecommendations: failed("http_req_failed{name:recommendations}"),
+    failedEvents: failed("http_req_failed{name:events}"),
+    neverSent: count("dropped_iterations"),
+    answers: Object.fromEntries(
+      ["ranked", "matched", "related", "popular"].map((l) => [l, count(`answers{level:${l}}`)]),
+    ),
+  };
+  if (__ENV.FORMAT === "json") return { stdout: `\n${JSON.stringify(summary)}\n` };
+  const line = (v) => ["med", "p(95)", "p(99)", "max"].map((k) => v[k].toFixed(1)).join(" / ");
   const lines = [
-    `${RATE} requests a second for ${__ENV.DURATION || "60s"}`,
+    `${summary.rate} requests a second for ${summary.duration}`,
     `milliseconds            median / 95% / 99% / slowest`,
-    `  recommendations       ${time("recommendations")}`,
-    `  events                ${time("events")}`,
-    `  browsing              ${time("items")}`,
-    `failed requests         ${data.metrics.http_req_failed.values.passes}`,
-    `requests never sent     ${count("dropped_iterations")}`,
+    `  recommendations       ${line(summary.recommendations)}`,
+    `  events                ${line(summary.events)}`,
+    `  browsing              ${line(summary.browsing)}`,
+    `failed requests         ${summary.failed}`,
+    `requests never sent     ${summary.neverSent}`,
     `answered by             ` +
-      ["ranked", "matched", "related", "popular"]
-        .map((level) => `${level} ${count(`answers{level:${level}}`)}`)
+      Object.entries(summary.answers)
+        .map(([level, n]) => `${level} ${n}`)
         .join(", "),
   ];
   return { stdout: `\n${lines.join("\n")}\n\n` };

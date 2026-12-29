@@ -94,6 +94,8 @@ services:
       ENGINE: http://engine:8080
       RATE: ${RATE:-200}
       DURATION: ${DURATION:-60s}
+      LIMIT_MS: ${LIMIT_MS:-50}
+      FORMAT: ${FORMAT:-text}
       K6_NO_USAGE_REPORT: "true"
     volumes:
       - ./ops/load:/load
