@@ -1,25 +1,46 @@
+# Small updates arrive once a month, grouped by part. Major versions are left out because they need
+# work first: a new PostgreSQL has to convert existing databases, and new versions of Java, Node or
+# TypeScript have to suit everything built on them.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /ml
     schedule: { interval: monthly }
     groups: { python: { patterns: ["*"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # The published results were measured with this exact version, and not every version has a build
+      # for the CUDA release the project uses.
+      - dependency-name: torch
   - package-ecosystem: maven
     directory: /engine
     schedule: { interval: monthly }
     groups: { java: { patterns: ["*"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /shop
     schedule: { interval: monthly }
     groups: { shop: { patterns: ["*"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directories: [/engine, /shop]
     schedule: { interval: monthly }
     groups: { images: { patterns: ["*"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: monthly }
     groups: { services: { patterns: ["*"] } }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
