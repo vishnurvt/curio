@@ -1,13 +1,28 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
-import { forgetListings } from "../src/lib/useListings";
+import { afterEach, beforeEach, vi } from "vitest";
 
-// The page scrolls in a browser; jsdom has no layout to scroll.
-window.scrollTo = vi.fn();
+// jsdom has no layout, so these parts of a browser are missing.
+class NoResizes {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeEach(() => {
+  window.scrollTo = vi.fn();
+  vi.stubGlobal("ResizeObserver", NoResizes);
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+});
 
 afterEach(() => {
   cleanup();
-  forgetListings();
   localStorage.clear();
 });

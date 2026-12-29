@@ -8,26 +8,35 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Api, isAbort, type Action, type Picks } from "./api";
+import { Api, type Action, type Answer, type Level, type Listing, type TrailItem } from "./api";
 
-export const PICKS = 8;
+export const FINDS = 9;
+/** How many things to pick before recommendations begin. */
+export const ENOUGH = 3;
 
 interface Shopper {
   api: Api;
-  picks: Picks | null;
+  /** The newest answer. Everything on the page about the picks comes from this one object. */
+  answer: Answer | null;
+  /** What the visitor chose, newest first. Clicks show up here before the engine confirms them. */
+  trail: TrailItem[];
+  /** Whether recommendations have begun. */
+  live: boolean;
   /** Set when the last refresh failed. Older picks stay on screen. */
   failed: boolean;
-  /** Milliseconds the newest answer took, as measured here in the browser. */
-  took: number | null;
-  /** Picks that were not in the previous list. */
-  fresh: ReadonlySet<number>;
-  liked: ReadonlySet<number>;
+  method: Level;
   notice: string | null;
-  view: (itemId: number) => Promise<void>;
-  toggleLike: (itemId: number) => Promise<void>;
-  clearTrail: () => Promise<void>;
-  refresh: () => Promise<void>;
-  dismiss: () => void;
+  like: (listing: Listing) => void;
+  dismiss: (listing: Listing) => void;
+  /** Takes something off the trail, as if it was never chosen. */
+  remove: (itemId: number) => void;
+  /** Counts as a view. The picks stay as they are until `doneLooking`. */
+  look: (listing: Listing) => void;
+  doneLooking: () => void;
+  choose: (method: Level) => void;
+  startOver: () => void;
+  refresh: () => void;
+  closeNotice: () => void;
 }
 
 const Context = createContext<Shopper | null>(null);
@@ -38,146 +47,180 @@ export function useShopper(): Shopper {
   return shopper;
 }
 
-const NONE: ReadonlySet<number> = new Set();
-
 export function ShopperProvider({ api, children }: { api: Api; children: ReactNode }) {
-  const [picks, setPicks] = useState<Picks | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [trail, setTrail] = useState<TrailItem[]>([]);
+  const [live, setLive] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [took, setTook] = useState<number | null>(null);
-  const [fresh, setFresh] = useState<ReadonlySet<number>>(NONE);
-  const [liked, setLiked] = useState<ReadonlySet<number>>(NONE);
+  const [method, setMethod] = useState<Level>("ranked");
   const [notice, setNotice] = useState<string | null>(null);
-  const running = useRef<AbortController | null>(null);
-  const shown = useRef<Set<number> | null>(null);
-  /** Likes still on their way to the engine. */
-  const saving = useRef(new Set<number>());
 
-  /** Starting a refresh cancels the one before it, so the newest answer always wins. */
+  const asking = useRef<AbortController | null>(null);
+  const wanted = useRef<Level>("ranked");
+  /** Saves wait for each other, so the engine learns about clicks in the order they were made. */
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const saving = useRef(0);
+  const looking = useRef(false);
+  const confirmed = useRef<TrailItem[]>([]);
+
+  /** A new question cancels the one before it, so the newest answer always wins. */
   const refresh = useCallback(async () => {
-    running.current?.abort();
+    asking.current?.abort();
     const mine = new AbortController();
-    running.current = mine;
-    const started = performance.now();
+    asking.current = mine;
     try {
-      const next = await api.picks({ limit: PICKS, signal: mine.signal });
+      const next = await api.recommend({
+        limit: FINDS,
+        method: wanted.current,
+        signal: mine.signal,
+      });
       if (mine.signal.aborted) return;
-      const ids = new Set(next.items.map((item) => item.id));
-      const before = shown.current;
-      setFresh(before ? new Set([...ids].filter((id) => !before.has(id))) : NONE);
-      shown.current = ids;
-      setTook(Math.round(performance.now() - started));
-      setPicks(next);
+      confirmed.current = next.trail;
+      setAnswer(next);
+      setTrail(next.trail);
+      setLive((was) => next.trail.length >= ENOUGH || (was && next.trail.length > 0));
       setFailed(false);
-    } catch (problem) {
-      if (!mine.signal.aborted && !isAbort(problem)) setFailed(true);
+    } catch {
+      if (!mine.signal.aborted) setFailed(true);
     }
   }, [api]);
 
   useEffect(() => {
-    const first = new AbortController();
     // Not an update loop: this asks the engine once, when the shop opens.
     void refresh();
-    api.visitor(first.signal).then(
-      (known) => setLiked((now) => new Set([...now, ...known.liked])),
-      () => {
-        // Hearts start empty. The picks show their own message when the engine is unreachable.
-      },
-    );
-    return () => {
-      first.abort();
-      running.current?.abort();
-    };
-  }, [api, refresh]);
+    return () => asking.current?.abort();
+  }, [refresh]);
 
-  const record = useCallback(
-    async (itemId: number, action: Action) => {
-      try {
-        await api.record(itemId, action);
-      } catch {
-        setNotice(
-          action === "view"
-            ? "This view couldn't be saved, so your picks don't include it."
-            : "That couldn't be saved. Try again in a moment.",
-        );
-        return false;
-      }
-      setNotice(null);
-      await refresh();
-      return true;
+  /** Runs after all earlier saves. The picks are only refreshed once nothing is left to save. */
+  const save = useCallback(
+    (work: () => Promise<void>, problem: string) => {
+      // An answer that is on its way doesn't know about this click yet.
+      asking.current?.abort();
+      saving.current += 1;
+      queue.current = queue.current.then(async () => {
+        try {
+          await work();
+          setNotice(null);
+        } catch {
+          setNotice(problem);
+          setTrail(confirmed.current);
+        }
+        saving.current -= 1;
+        if (saving.current === 0 && !looking.current) void refresh();
+      });
     },
-    [api, refresh],
+    [refresh],
   );
 
-  const view = useCallback(
-    async (itemId: number) => {
-      await record(itemId, "view");
+  const record = useCallback(
+    (itemId: number, action: Action) => {
+      const problem =
+        action === "view"
+          ? "This view couldn't be saved, so your picks don't include it."
+          : "That couldn't be saved. Try again in a moment.";
+      save(() => api.record(itemId, action), problem);
+    },
+    [api, save],
+  );
+
+  const like = useCallback(
+    (listing: Listing) => {
+      setTrail((now) => [{ ...listing, interest: "liked" }, ...without(now, listing.id)]);
+      record(listing.id, "like");
     },
     [record],
   );
 
-  const toggleLike = useCallback(
-    async (itemId: number) => {
-      if (saving.current.has(itemId)) return;
-      saving.current.add(itemId);
-      const wasLiked = liked.has(itemId);
-      setLiked((now) => withItem(now, itemId, !wasLiked));
-      const saved = await record(itemId, wasLiked ? "unlike" : "like");
-      if (!saved) setLiked((now) => withItem(now, itemId, wasLiked));
-      saving.current.delete(itemId);
+  const dismiss = useCallback(
+    (listing: Listing) => {
+      setTrail((now) => without(now, listing.id));
+      record(listing.id, "dismiss");
     },
-    [liked, record],
+    [record],
   );
 
-  const clearTrail = useCallback(async () => {
-    try {
-      await api.forget();
-    } catch {
-      setNotice("Your trail couldn't be cleared. Try again in a moment.");
-      return;
-    }
-    setNotice(null);
-    setLiked(NONE);
-    await refresh();
-  }, [api, refresh]);
+  const remove = useCallback(
+    (itemId: number) => {
+      setTrail((now) => without(now, itemId));
+      record(itemId, "forget");
+    },
+    [record],
+  );
 
-  const dismiss = useCallback(() => setNotice(null), []);
+  const look = useCallback(
+    (listing: Listing) => {
+      looking.current = true;
+      record(listing.id, "view");
+    },
+    [record],
+  );
+
+  const doneLooking = useCallback(() => {
+    looking.current = false;
+    if (saving.current === 0) void refresh();
+  }, [refresh]);
+
+  const choose = useCallback(
+    (next: Level) => {
+      wanted.current = next;
+      setMethod(next);
+      if (saving.current === 0) void refresh();
+    },
+    [refresh],
+  );
+
+  const startOver = useCallback(() => {
+    save(async () => {
+      await api.forget();
+      wanted.current = "ranked";
+      setMethod("ranked");
+      setTrail([]);
+    }, "Your picks couldn't be cleared. Try again in a moment.");
+  }, [api, save]);
+
+  const closeNotice = useCallback(() => setNotice(null), []);
 
   const value = useMemo(
     () => ({
       api,
-      picks,
+      answer,
+      trail,
+      live,
       failed,
-      took,
-      fresh,
-      liked,
+      method,
       notice,
-      view,
-      toggleLike,
-      clearTrail,
-      refresh,
+      like,
       dismiss,
+      remove,
+      look,
+      doneLooking,
+      choose,
+      startOver,
+      refresh: () => void refresh(),
+      closeNotice,
     }),
     [
       api,
-      picks,
+      answer,
+      trail,
+      live,
       failed,
-      took,
-      fresh,
-      liked,
+      method,
       notice,
-      view,
-      toggleLike,
-      clearTrail,
-      refresh,
+      like,
       dismiss,
+      remove,
+      look,
+      doneLooking,
+      choose,
+      startOver,
+      refresh,
+      closeNotice,
     ],
   );
   return <Context value={value}>{children}</Context>;
 }
 
-function withItem(set: ReadonlySet<number>, id: number, present: boolean): ReadonlySet<number> {
-  const next = new Set(set);
-  if (present) next.add(id);
-  else next.delete(id);
-  return next;
+function without(trail: TrailItem[], itemId: number): TrailItem[] {
+  return trail.filter((item) => item.id !== itemId);
 }

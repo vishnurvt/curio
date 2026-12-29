@@ -5,6 +5,8 @@
   --ground: #0b0b0c;
   --raised: #121213;
   --raised-hover: #171718;
+  --panel: #101011;
+  --floating: #1b1b1d;
   --line: #242426;
   --line-strong: #3a3a3d;
   --control-line: #6b6b6f;
@@ -13,14 +15,16 @@
   --text-quiet: #a3a29e;
   --text-faint: #8a8985;
 
-  /* Aged copper. Only for live picks, focus and selection. */
+  /* Aged copper. Only for the visitor's taste and picks, live finds, focus and selection. */
   --accent: #8fd0bd;
+  --dot: #74736f;
 
   --font: "Geist Variable", system-ui, sans-serif;
   --size-small: 0.8125rem;
   --size-body: 0.9375rem;
   --size-heading: 1.125rem;
-  --size-title: clamp(1.375rem, 1.1rem + 1.2vw, 1.875rem);
+  --size-title: 1.375rem;
+  --size-hero: clamp(2rem, 1.4rem + 2.6vw, 3.25rem);
 
   --space-1: 4px;
   --space-2: 8px;
@@ -33,8 +37,9 @@
 
   --corner: 6px;
   --touch: 44px;
-  --page: 1200px;
+  --page: 1240px;
+  --hood: 408px;
 
   --quick: 120ms;
-  --settle: 900ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

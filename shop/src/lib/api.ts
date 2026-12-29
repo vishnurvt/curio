@@ -10,8 +10,11 @@ export interface Listing {
   subcategory?: string;
   brand?: string;
   condition?: string;
+  /** Its numbers as dot sizes from 0 to 100. Missing when the live release has none. */
+  pattern?: number[];
 }
 
+/** How a list was made, from best to simplest. */
 export type Level = "ranked" | "matched" | "related" | "popular";
 export type Fallback =
   "none" | "ranker_unavailable" | "models_unavailable" | "overloaded" | "no_release";
@@ -22,37 +25,66 @@ export interface Reason {
   itemName?: string;
 }
 
+/** How alike a pick is to something on the trail. 1 is identical, around 0 is unrelated. */
+export interface Likeness {
+  itemId: number;
+  score: number;
+}
+
 export interface Pick extends Listing {
   reason: Reason;
+  alike?: Likeness[];
+  /** Its place among all listings, going by taste alone. */
+  tastePlace?: number;
+  /** Its place among the candidates after ranking. */
+  rankedPlace?: number;
 }
+
+export type Interest = "viewed" | "liked" | "in_cart";
 
 export interface TrailItem extends Listing {
-  interest: "viewed" | "liked" | "in_cart";
+  interest: Interest;
 }
 
-export interface Picks {
+/** What the engine did to make a list. Steps that didn't run are missing or null. */
+export interface Explanation {
+  taste?: number[];
+  listings: number;
+  sources?: {
+    match: number | null;
+    group: number | null;
+    popular: number | null;
+    together: number;
+  };
+  millis: { taste: number | null; compare: number | null; rank: number | null };
+  /** Newest first. */
+  interests: { itemId: number; chosen: number; shown: number }[];
+  signals: string[];
+  testScores: Partial<Record<Level, number>>;
+}
+
+export interface Answer {
   modelVersion: string | null;
   level: Level;
   fallback: Fallback;
   historyComplete: boolean;
   trail: TrailItem[];
   items: Pick[];
+  explanation?: Explanation;
 }
 
-export type Sort = "popular" | "price_low" | "price_high";
-export type Action = "view" | "like" | "unlike";
-
-export interface Page {
+export interface Results {
   items: Listing[];
-  nextCursor?: string;
+  total: number;
 }
 
-export interface Category {
-  slug: string;
-  department: string;
-  name: string;
+export interface Starters {
+  items: Listing[];
+  /** How many listings the whole shop has. */
   listings: number;
 }
+
+export type Action = "view" | "like" | "dismiss" | "forget";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -78,34 +110,21 @@ export class Api {
     this.#visitorId = visitorId;
   }
 
-  picks(options: { limit: number; similarTo?: number; signal?: AbortSignal }): Promise<Picks> {
-    const query = new URLSearchParams({ limit: String(options.limit) });
-    if (options.similarTo !== undefined) query.set("similarTo", String(options.similarTo));
+  recommend(options: { limit: number; method: Level; signal?: AbortSignal }): Promise<Answer> {
+    const query = new URLSearchParams({
+      limit: String(options.limit),
+      method: options.method,
+      explain: "true",
+    });
     return this.#send(`/v1/recommendations?${query}`, { signal: options.signal });
   }
 
-  items(options: {
-    category?: string;
-    sort: Sort;
-    cursor?: string;
-    signal?: AbortSignal;
-  }): Promise<Page> {
-    const query = new URLSearchParams({ sort: options.sort, limit: "24" });
-    if (options.category) query.set("category", options.category);
-    if (options.cursor) query.set("cursor", options.cursor);
-    return this.#send(`/v1/items?${query}`, { signal: options.signal });
+  search(text: string, signal?: AbortSignal): Promise<Results> {
+    return this.#send(`/v1/search?${new URLSearchParams({ q: text })}`, { signal });
   }
 
-  item(id: number, signal?: AbortSignal): Promise<Listing & { sold: boolean }> {
-    return this.#send(`/v1/items/${id}`, { signal });
-  }
-
-  categories(signal?: AbortSignal): Promise<Category[]> {
-    return this.#send("/v1/categories", { signal });
-  }
-
-  visitor(signal?: AbortSignal): Promise<{ complete: boolean; liked: number[] }> {
-    return this.#send("/v1/visitor", { signal });
+  starters(signal?: AbortSignal): Promise<Starters> {
+    return this.#send("/v1/starters", { signal });
   }
 
   /** Tries again after a hiccup. The event id stays the same, so it can never count twice. */

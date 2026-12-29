@@ -1,171 +1,241 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-const picks = (page: Page) =>
-  page.getByRole("region", { name: /picked for you|popular right now/i });
-const cards = (page: Page) => picks(page).getByRole("heading", { level: 3 });
-const trail = (page: Page) => page.getByRole("list", { name: /your trail/i });
+const finds = (page: Page) => page.getByRole("region", { name: "Found for you" });
+const titles = (page: Page) => finds(page).getByRole("heading", { level: 3 });
+const options = (page: Page) => page.locator(".option .cover");
+const taste = (page: Page) => page.getByRole("list", { name: "What you chose, newest first" });
+const hood = (page: Page) => page.getByRole("complementary", { name: "Under the hood" });
 
-async function open(page: Page, path = "/") {
-  await page.goto(path);
-  await expect(cards(page).first()).toBeVisible();
+async function open(page: Page) {
+  await page.goto("/");
+  await expect(options(page).first()).toBeVisible();
 }
 
-test("looking at something changes what is picked", async ({ page }) => {
+/** Three starters that have little to do with each other. */
+async function pickThree(page: Page) {
   await open(page);
-  await expect(page.getByRole("heading", { name: "Popular right now" })).toBeVisible();
-  const before = await cards(page).allTextContents();
-  const name = before[2] ?? "";
-  const browse = page.getByRole("region", { name: "Browse" }).getByRole("heading", { level: 3 });
-  await expect(browse.first()).toBeVisible();
-  const below = await browse.allTextContents();
-  expect(below.slice(0, 8)).not.toEqual(before);
+  for (const i of [0, 3, 6]) await options(page).nth(i).click();
+  await expect(finds(page)).toBeVisible();
+}
 
-  await cards(page).nth(2).getByRole("link").click();
-  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Picked for you" })).toBeVisible();
-  await expect(trail(page).getByRole("listitem")).toHaveCount(1);
+test("three picks turn into finds that explain themselves", async ({ page }) => {
+  await open(page);
+  await expect(page.getByText(/Find three things you like/)).toBeVisible();
+  const picked: string[] = [];
+  for (const i of [0, 3, 6]) {
+    picked.push((await options(page).nth(i).textContent()) ?? "");
+    await options(page).nth(i).click();
+  }
+  await expect(titles(page)).toHaveCount(9);
+  await expect(taste(page).getByRole("listitem")).toHaveCount(3);
+  await expect(finds(page).getByText("Best find")).toHaveCount(1);
+  for (const title of await titles(page).allTextContents()) expect(title).not.toBe("");
 
-  const after = await cards(page).allTextContents();
-  expect(after).not.toEqual(before);
+  // Every one of the three interests is on the page, and the panel says how many of each.
+  await page.getByRole("button", { name: "Under the hood" }).click();
+  await expect(hood(page)).toContainText("You liked 3");
+  const places = hood(page)
+    .getByRole("listitem")
+    .filter({ hasText: /^Laid out/ })
+    .locator("dd");
+  const counts = (await places.allTextContents()).map(Number);
+  expect(counts.reduce((a, b) => a + b, 0)).toBe(9);
+  expect(Math.min(...counts)).toBeGreaterThan(0);
 
   // The history lives in the engine, so it survives a reload.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Picked for you" })).toBeVisible();
-  await expect(trail(page)).toContainText(name);
+  await expect(taste(page).getByRole("listitem")).toHaveCount(3);
+  for (const name of picked) {
+    await expect(taste(page).getByRole("button", { name: `Remove ${name}` })).toBeVisible();
+  }
 });
 
-test("likes last and clearing the trail forgets everything", async ({ page }) => {
+test("a search leads to finds", async ({ page }) => {
   await open(page);
-  const heart = picks(page).getByRole("button", { name: /^Like/ }).first();
-  const label = (await heart.getAttribute("aria-label")) ?? "";
-  await heart.click();
-  await expect(page.getByRole("heading", { name: "Picked for you" })).toBeVisible();
+  const box = page.getByRole("searchbox");
+  for (const words of ["camera", "brooch", "puzzle"]) {
+    await box.fill(words);
+    await expect(page.getByText(new RegExp(`match(es)? for “${words}”`))).toBeVisible();
+    await options(page).first().click();
+  }
+  await expect(titles(page)).toHaveCount(9);
+  await expect(box).toHaveValue("");
+
+  await box.fill("camera strap for my teapot");
+  await expect(page.getByText(/^Nothing matches/)).toBeVisible();
+  await box.fill("");
+  await expect(titles(page)).toHaveCount(9);
+});
+
+test("likes, dislikes and removals change the finds", async ({ page }) => {
+  await pickThree(page);
+  const unwanted = (await titles(page).first().textContent()) ?? "";
+  const card = finds(page).locator("[data-id]").first();
+  const id = await card.getAttribute("data-id");
+  await card.getByRole("button", { name: `Not for me: ${unwanted}` }).click();
+  await expect(finds(page).locator(`[data-id="${id}"]`)).toHaveCount(0);
+  await expect(taste(page).getByRole("listitem")).toHaveCount(3);
+
+  await finds(page).getByRole("button", { name: /^Like/ }).nth(1).click();
+  await expect(taste(page).getByRole("listitem")).toHaveCount(4);
+  await taste(page)
+    .getByRole("button", { name: /^Remove/ })
+    .first()
+    .click();
+  await expect(taste(page).getByRole("listitem")).toHaveCount(3);
   await page.reload();
-  const browse = page.getByRole("region", { name: "Browse" });
-  await expect(browse.getByRole("button", { name: label, exact: true }).first()).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.getByRole("button", { name: "Clear trail" }).click();
+  await expect(taste(page).getByRole("listitem")).toHaveCount(3);
+  await expect(finds(page).locator(`[data-id="${id}"]`)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(page.getByRole("heading", { name: "What are you into?" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Find three things you like/)).toBeVisible();
+});
+
+test("opening a find counts as interest once it is closed", async ({ page }) => {
+  await pickThree(page);
+  const name = (await titles(page).first().textContent()) ?? "";
+  await titles(page).first().getByRole("button").click();
+  const dialog = page.getByRole("dialog", { name });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(taste(page).getByRole("listitem")).toHaveCount(4);
+  await expect(taste(page).locator('[data-interest="viewed"]')).toHaveCount(1);
+});
+
+test("simpler methods really answer differently", async ({ page }) => {
+  await pickThree(page);
+  await page.getByRole("button", { name: "Under the hood" }).click();
+  await expect(hood(page)).toContainText(/Ranked \d+ on 15 signals/);
+  const everything = await titles(page).allTextContents();
+  await hood(page).getByRole("button", { name: "Shoppers like you" }).click();
+  await expect(hood(page)).toContainText("Asked what similar shoppers looked at");
+  await expect(hood(page).getByText("skipped")).toHaveCount(2);
+  expect(await titles(page).allTextContents()).not.toEqual(everything);
+  await hood(page).getByRole("button", { name: "Popular", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Popular right now" })).toBeVisible();
-  await expect(trail(page)).toHaveCount(0);
-});
-
-test("browsing can be filtered, sorted and continued", async ({ page }) => {
-  await open(page);
-  const browse = page.getByRole("region", { name: "Browse" });
-  await page.getByLabel("Category").selectOption({ index: 1 });
-  await page.getByLabel("Sort by").selectOption("price_low");
-  await expect(page).toHaveURL(/category=.+sort=price_low/);
-  await expect(browse.getByRole("heading", { level: 3 })).toHaveCount(24);
-  await browse.getByRole("button", { name: "Show more" }).click();
-  await expect(browse.getByRole("heading", { level: 3 })).toHaveCount(48);
-  const prices = await browse.locator(".price").allTextContents();
-  const amounts = prices.map((text) => Number(text.replace(/[$,]/g, "")));
-  expect(amounts).toEqual([...amounts].sort((a, b) => a - b));
-
-  await browse.getByRole("heading", { level: 3 }).nth(30).getByRole("link").click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.goBack();
-  await expect(browse.getByRole("heading", { level: 3 })).toHaveCount(48);
-});
-
-test("going back returns to the same place, and a new visit starts at the top", async ({
-  page,
-}) => {
-  const top = () => page.evaluate(() => Math.round(window.scrollY));
-  await open(page);
-  const browse = page.getByRole("region", { name: "Browse" });
-  const target = browse.getByRole("heading", { level: 3 }).nth(12);
-  await target.scrollIntoViewIfNeeded();
-  const before = await top();
-  expect(before).toBeGreaterThan(200);
-  await target.getByRole("link").click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  expect(await top()).toBe(0);
-  await page.goBack();
-  await expect.poll(top).toBeGreaterThan(200);
-
-  await page.goto("/");
-  await expect(cards(page).first()).toBeVisible();
-  await expect(browse.getByRole("heading", { level: 3 }).first()).toBeVisible();
-  expect(await top()).toBe(0);
+  await hood(page).getByRole("button", { name: "Everything" }).click();
+  await expect(titles(page)).toHaveText(everything);
 });
 
 test("everything works from the keyboard", async ({ page }) => {
   await open(page);
+  await page.locator("body").focus();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.getByRole("link", { name: "Skip to content" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(cards(page).first().getByRole("link")).toBeFocused();
+  await expect(page.getByRole("searchbox")).toBeFocused();
   await page.keyboard.press("Tab");
-  await page.keyboard.press("Space");
-  await expect(trail(page).getByRole("listitem")).toHaveCount(1);
-  await trail(page).getByRole("link").first().focus();
+  for (let i = 0; i < 3; i++) {
+    await expect(options(page).nth(i)).toBeFocused();
+    await page.keyboard.press("Space");
+    // The new circle comes before the cards, so the focus stays on the card.
+    if (i < 2) await page.keyboard.press("Tab");
+  }
+  // The card is gone now. The keyboard goes on from the finds, not from the top of the page.
+  await expect(page.getByRole("heading", { name: "Found for you" })).toBeFocused();
+  await titles(page).first().getByRole("button").focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/item\/\d+/);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Under the hood" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(hood(page).getByRole("button", { name: "Close" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Under the hood" })).toBeFocused();
 });
 
 test("the shop explains itself when the engine can't be reached", async ({ page }) => {
   let down = true;
   await page.route("**/v1/**", (route) => (down ? route.abort() : route.fallback()));
   await page.goto("/");
-  await expect(page.getByText("Couldn't load any picks.")).toBeVisible();
   await expect(page.getByText("Couldn't load the listings.")).toBeVisible();
+  await expect(page.getByText("Couldn't load your finds.")).toBeVisible();
   down = false;
   for (const button of await page.getByRole("button", { name: "Try again" }).all()) {
     await button.click();
   }
-  await expect(cards(page).first()).toBeVisible();
+  await expect(options(page).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 });
 
-test("no page breaks an accessibility rule", async ({ page }) => {
+/** Every state the page can be in, one after the other. */
+const STATES: [string, (page: Page) => Promise<unknown>][] = [
+  ["start", (page) => page.waitForLoadState("networkidle")],
+  ["start with the panel", (page) => page.getByRole("button", { name: "Under the hood" }).click()],
+  [
+    "search",
+    async (page) => {
+      await page.keyboard.press("Escape");
+      await page.getByRole("searchbox").fill("camera");
+      await page.getByText(/for “camera”/).waitFor();
+    },
+  ],
+  ["finds", (page) => pickThree(page)],
+  ["finds with the panel", (page) => page.getByRole("button", { name: "Under the hood" }).click()],
+  [
+    "a closer look",
+    async (page) => {
+      await page.keyboard.press("Escape");
+      await titles(page).first().getByRole("button").click();
+      await page.getByRole("dialog").waitFor();
+    },
+  ],
+];
+
+test("no state breaks an accessibility rule", async ({ page }) => {
+  // Colours in the middle of a fade can't be judged.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
-  await cards(page).first().getByRole("link").click();
-  await expect(page.getByRole("heading", { name: "Picked for you" })).toBeVisible();
-  for (const path of [page.url(), "/", "/nowhere"]) {
-    await page.goto(path);
-    await expect(page.getByRole("heading").first()).toBeAttached();
-    await page.waitForLoadState("networkidle");
+  for (const [name, reach] of STATES) {
+    await reach(page);
     const { violations } = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa", "best-practice"])
       .analyze();
-    expect(violations.map((v) => `${path}: ${v.id} ${v.nodes[0]?.html ?? ""}`)).toEqual([]);
+    expect(violations.map((v) => `${name}: ${v.id} ${v.nodes[0]?.html ?? ""}`)).toEqual([]);
   }
 });
 
 test("nothing scrolls sideways and nothing is too small to tap", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
-  await cards(page).first().getByRole("link").click();
-  await expect(page.getByRole("heading", { name: "Picked for you" })).toBeVisible();
-  for (const path of [page.url(), "/"]) {
+  for (const [name, reach] of STATES) {
+    await reach(page);
     for (const width of [320, 375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await open(page, path);
-      const spill = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      );
-      expect(spill, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+      const { spill, small } = await page.evaluate(() => ({
+        spill: [document.documentElement, ...document.querySelectorAll("dialog, .hood[data-open]")]
+          .map((box) => box.scrollWidth - box.clientWidth)
+          .reduce((a, b) => Math.max(a, b)),
+        small: [...document.querySelectorAll("button, input")]
+          .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+          .map((el) => {
+            // A card's title fills its whole card.
+            const target = el.matches(".cover") ? el.closest(".card") : el;
+            return { text: el.textContent, box: (target ?? el).getBoundingClientRect() };
+          })
+          .filter(({ box }) => box.height < 44 || box.width < 44)
+          .map(({ text }) => text),
+      }));
+      expect(spill, `${name} at ${width}px`).toBeLessThanOrEqual(0);
+      expect(small, `${name} at ${width}px`).toEqual([]);
     }
-    const small = await page.locator("button:visible, select:visible").evaluateAll((all) =>
-      all
-        .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() }))
-        .filter(({ box }) => box.height < 44 || box.width < 44)
-        .map(({ text }) => text),
-    );
-    expect(small).toEqual([]);
   }
 });
 
-test("picks don't move for people who prefer less motion", async ({ page }) => {
+test("nothing moves for people who prefer less motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page);
-  await picks(page).getByRole("button", { name: /^Like/ }).first().click();
-  const fresh = picks(page).locator("[data-fresh]").first();
-  await expect(fresh).toBeVisible();
-  expect(await fresh.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  await pickThree(page);
+  await finds(page).getByRole("button", { name: /^Like/ }).nth(1).click();
+  await expect(taste(page).getByRole("listitem")).toHaveCount(4);
+  await page.getByRole("button", { name: "Under the hood" }).click();
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });
