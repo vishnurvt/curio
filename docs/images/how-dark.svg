@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 874 356" width="874" height="356" role="img" aria-labelledby="t" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">Python trains models from marketplace activity and packs them into a release folder. The Java engine checks a release and swaps it in live. Every click in the shop is saved, then the engine finds candidates, ranks them, lays out the page and sends finds with reasons back to the shop.</title>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#9198a1"/></marker><marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8fd0bd"/></marker></defs>
+<text x="0" y="16" text-anchor="start" font-size="13" font-weight="600" fill="#9198a1">Train, ahead of time · Python</text>
+<rect x="164" y="158" width="709.75" height="116" rx="12" fill="#161b22"/>
+<text x="178" y="180" text-anchor="start" font-size="13" font-weight="600" fill="#9198a1">Serve, on every click · Java</text>
+<rect x="0.75" y="30" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1.5"/>
+<text x="74.0" y="57" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">Activity</text>
+<text x="74.0" y="76" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">8.2 million actions</text>
+<path d="M152 61.0H173" fill="none" stroke="#9198a1" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="178.75" y="30" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1.5"/>
+<text x="252.0" y="57" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">SQL pipeline</text>
+<text x="252.0" y="76" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">clean, check, split</text>
+<path d="M330 61.0H351" fill="none" stroke="#9198a1" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="356.75" y="30" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1.5"/>
+<text x="430.0" y="57" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">Two models</text>
+<text x="430.0" y="76" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">find and rank</text>
+<path d="M508 61.0H529" fill="none" stroke="#9198a1" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="534.75" y="30" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#8fd0bd" stroke-width="1.5"/>
+<text x="608.0" y="57" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">Release folder</text>
+<text x="608.0" y="76" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">models and examples</text>
+<rect x="0.75" y="196" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1.5"/>
+<text x="74.0" y="223" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">Shop</text>
+<text x="74.0" y="242" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">a click</text>
+<path d="M152 227.0H173" fill="none" stroke="#9198a1" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="178.75" y="196" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1.5"/>
+<text x="252.0" y="223" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">Remember</text>
+<text x="252.0" y="242" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">PostgreSQL, memory</text>
+<path d="M330 227.0H351" fill="none" stroke="#9198a1" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="356.75" y="196" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1.5"/>
+<text x="430.0" y="223" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">Find</text>
+<text x="430.0" y="242" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">up to 350 candidates</text>
+<path d="M508 227.0H529" fill="none" stroke="#9198a1" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="534.75" y="196" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1.5"/>
+<text x="608.0" y="223" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">Rank</text>
+<text x="608.0" y="242" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">on 15 signals</text>
+<path d="M686 227.0H707" fill="none" stroke="#9198a1" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="712.75" y="196" width="146.5" height="62" rx="8" fill="#0d1117" stroke="#3d444d" stroke-width="1.5"/>
+<text x="786.0" y="223" text-anchor="middle" font-size="14" font-weight="600" fill="#f0f6fc">Lay out</text>
+<text x="786.0" y="242" text-anchor="middle" font-size="12" font-weight="400" fill="#9198a1">room for each interest</text>
+<path d="M608.0 96V154" fill="none" stroke="#8fd0bd" stroke-width="2" marker-end="url(#b)"/>
+<text x="622.0" y="128" text-anchor="start" font-size="13" font-weight="400" fill="#f0f6fc">checked, then swapped in live</text>
+<path d="M786.0 263V300a10 10 0 0 1 -10 10H84.0a10 10 0 0 1 -10 -10V264" fill="none" stroke="#9198a1" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="430.0" y="334" text-anchor="middle" font-size="13" font-weight="400" fill="#f0f6fc">nine finds, the reason for each, and every step that led there</text>
+</svg>

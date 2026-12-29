@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 330" width="860" height="330" role="img" aria-labelledby="t" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title id="t">How often the right listing is in the first ten: Most popular 0.1%, Collaborative filtering 3.9%, Title matching, no training 15.6%, Two-tower model 21.3%, + ranker 24.3%, + variety rule 21.6%, + shared page: what the shop shows 20.6%</title>
+<text x="0" y="18" font-size="16" font-weight="600" fill="#f0f6fc">How often the right listing is in the first ten</text>
+<text x="0" y="40" font-size="13" fill="#9198a1">19,760 questions from days no model had learned from, 180,812 listings to choose from</text>
+<text x="276" y="87.0" text-anchor="end" font-size="14" font-weight="400" fill="#f0f6fc">Most popular</text>
+<path d="M290 73.0h1.0a1.0 1.0 0 0 1 1.0 1.0v16.0a1.0 1.0 0 0 1 -1.0 1.0h-1.0z" fill="#656c76"/>
+<text x="301.0" y="87.0" font-size="14" font-weight="400" fill="#f0f6fc">0.1%</text>
+<text x="276" y="123.0" text-anchor="end" font-size="14" font-weight="400" fill="#f0f6fc">Collaborative filtering</text>
+<path d="M290 109.0h73.0a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-73.0z" fill="#656c76"/>
+<text x="376.0" y="123.0" font-size="14" font-weight="400" fill="#f0f6fc">3.9%</text>
+<text x="276" y="159.0" text-anchor="end" font-size="14" font-weight="400" fill="#f0f6fc">Title matching, no training</text>
+<path d="M290 145.0h301.2a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-301.2z" fill="#656c76"/>
+<text x="604.2" y="159.0" font-size="14" font-weight="400" fill="#f0f6fc">15.6%</text>
+<text x="276" y="195.0" text-anchor="end" font-size="14" font-weight="400" fill="#f0f6fc">Two-tower model</text>
+<path d="M290 181.0h414.3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-414.3z" fill="#656c76"/>
+<text x="717.3" y="195.0" font-size="14" font-weight="400" fill="#f0f6fc">21.3%</text>
+<text x="276" y="231.0" text-anchor="end" font-size="14" font-weight="400" fill="#f0f6fc">+ ranker</text>
+<path d="M290 217.0h472.7a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-472.7z" fill="#656c76"/>
+<text x="775.7" y="231.0" font-size="14" font-weight="400" fill="#f0f6fc">24.3%</text>
+<text x="276" y="267.0" text-anchor="end" font-size="14" font-weight="400" fill="#f0f6fc">+ variety rule</text>
+<path d="M290 253.0h420.3a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-420.3z" fill="#656c76"/>
+<text x="723.3" y="267.0" font-size="14" font-weight="400" fill="#f0f6fc">21.6%</text>
+<text x="276" y="303.0" text-anchor="end" font-size="14" font-weight="600" fill="#f0f6fc">+ shared page: what the shop shows</text>
+<path d="M290 289.0h399.4a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-399.4z" fill="#8fd0bd"/>
+<text x="702.4" y="303.0" font-size="14" font-weight="600" fill="#f0f6fc">20.6%</text>
+<path d="M289.5 64V316" stroke="#3d444d"/></svg>

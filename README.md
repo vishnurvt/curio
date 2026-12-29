@@ -2,31 +2,42 @@
 
 **A recommendation engine that reacts to every click, and keeps working when its models don't.**
 
-Curio learns what people like from real marketplace activity and serves picks in a few milliseconds. The demo is a small secondhand shop: search, choose three things you like, and Curio takes it from there. A button in the corner shows what it did, step by step, with the real numbers.
+[![CI](https://github.com/vishnurvt/curio/actions/workflows/ci.yml/badge.svg)](https://github.com/vishnurvt/curio/actions/workflows/ci.yml)
+[![Security](https://github.com/vishnurvt/curio/actions/workflows/security.yml/badge.svg)](https://github.com/vishnurvt/curio/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+Curio is trained and tested on 8.2 million real marketplace actions, and picks from 180,812 listings in a few milliseconds. The demo is a small secondhand shop: search, choose three things you like, and Curio takes it from there. One button shows how every list was made, step by step, with the real numbers.
 
 ![Three searches and three picks turn into finds, then the panel shows how they were chosen](docs/images/demo.gif)
 
-- **Fast:** 99% of recommendations within **9 ms** at 200 requests a second, searching all 180,812 listings, on a laptop that also ran the database and the load test.
-- **Hard to break:** with a failed model, a hung model, a frozen database or a model switch in the middle of traffic, **no recommendation request failed**.
-- **Measured honestly:** the listing a shopper went on to like is in the first ten **20.6%** of the time. Matching titles without any training gets 15.6%, and showing what is popular 0.1%.
+| 9.0 ms | 0 of 57,000+ | 20.6% | 256 |
+|:---:|:---:|:---:|:---:|
+| 99% of recommendations are at least this fast, at 200 requests a second on one laptop | recommendation requests failed while models failed, hung and were switched, and the database froze | of the time, the listing a shopper went on to like is in the first ten. Popularity alone: 0.1% | automated tests on every push, 22 of them in a real browser |
+
+**[Try it](#try-it) · [How it works](#how-it-works) · [Engineering highlights](#engineering-highlights) · [Results](#results) · [All documentation](docs/README.md)**
 
 ## Try it
 
-You need [Docker](https://docs.docker.com/get-docker/). It runs on a small made-up shop, so there is nothing to download first.
+All you need is [Docker](https://docs.docker.com/get-docker/). It comes with a small made-up shop, so there is no data to download.
 
 ```bash
+git clone https://github.com/vishnurvt/curio.git
+cd curio
 docker compose up --build --wait
 ```
 
-Then open **http://localhost:3000** and choose three things. **Under the hood** explains every list.
+Open **http://localhost:3000** and choose three things. The live dashboard is at http://localhost:3001.
 
-| | |
-|---|---|
-| Shop | http://localhost:3000 |
-| Dashboard | http://localhost:3001 |
-| Engine | http://localhost:8080/v1/categories |
+<details>
+<summary><b>Break it on purpose</b></summary>
 
-**Break something.** Start it with `CURIO_FAULTS_ENABLED=true`, then make the ranking model fail and like something else:
+Start it with fault injection allowed:
+
+```bash
+CURIO_FAULTS_ENABLED=true docker compose up --build --wait
+```
+
+In PowerShell, run `$env:CURIO_FAULTS_ENABLED="true"` first instead. Then make the ranking model fail, and like something else in the shop:
 
 ```bash
 curl -X POST localhost:8081/actuator/faults -H 'Content-Type: application/json' -d '{"step":"RANK","mode":"FAIL"}'
@@ -34,94 +45,117 @@ curl -X POST localhost:8081/actuator/faults -H 'Content-Type: application/json' 
 
 The finds get simpler and the shop says so. Send `"mode":"NONE"` to repair it.
 
-**Switch models while it runs:**
+</details>
+
+<details>
+<summary><b>Switch models while it runs</b></summary>
 
 ```bash
 curl -X POST localhost:8081/actuator/releases -H 'Content-Type: application/json' -d '{"version":"3-two-tower"}'
 curl -X POST localhost:8081/actuator/releases -H 'Content-Type: application/json' -d '{"version":"previous"}'
 ```
 
+The second line rolls back. No request is dropped either way.
+
+</details>
+
 ## How it works
 
-```mermaid
-flowchart LR
-  A[(Marketplace<br/>activity)] --> B[Python<br/>train and score]
-  B -->|release folder| C[Java engine]
-  D[Shop] -->|clicks| C
-  C -->|finds and how<br/>they were made| D
-  C --- E[(PostgreSQL)]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-dark.svg">
+  <img alt="Python trains models from marketplace activity and packs them into a release folder. The Java engine checks a release and swaps it in live. Every click in the shop is saved, then the engine finds candidates, ranks them, lays out the page and sends finds with reasons back to the shop." src="docs/images/how-light.svg">
+</picture>
 
-1. **Find candidates.** A two-tower model turns the visitor's last 20 listings into a vector and compares it with every listing in the shop. Related products and popular listings add more.
-2. **Rank them.** A small network scores each candidate on 15 inputs, such as similarity, price and brand.
+1. **Find candidates.** A two-tower neural network turns the visitor's last 20 listings into a vector and compares it with every listing in the shop. Related products and popular listings add more.
+2. **Rank them.** A second network scores each candidate on 15 signals, such as similarity, price and brand.
 3. **Lay out the page.** One brand can't fill it, and each of the visitor's three newest interests keeps a place. Someone who likes cameras and teapots sees both.
-4. **Explain.** Each find says why it is there, and the shop can show the whole route from clicks to page.
+4. **Explain.** Each find says why it is there, and **Under the hood** shows the whole route from clicks to page.
 
-If a step fails or takes too long, the engine drops to a simpler one: ranked → matched → related → popular. [How Curio works](docs/architecture.md) covers this in full, with the reasons behind the design.
+The listings have no photos, so each is drawn as what the model sees: its 64 numbers, one dot each. Lit dots are the ones that are big in your taste too.
+
+## Engineering highlights
+
+**Your last click always counts.** An event is saved and in memory before the reply goes out, so the next request is guaranteed to include it. Sending it twice changes nothing, and each visitor has their own lock, so nobody waits for anybody else's clicks. [`Visitors.java`](engine/src/main/java/dev/curio/engine/events/Visitors.java)
+
+**Java has to prove it agrees with Python.** Models are trained in one language and served in another, which is where such systems quietly go wrong. Every release carries worked examples from Python, and the engine refuses to switch to it unless its own lists match, allowing only for rounding. [`ReleaseLoader.java`](engine/src/main/java/dev/curio/engine/release/ReleaseLoader.java)
+
+**Models switch without dropping a request.** The new release loads beside the old one and is swapped in with a single reference. Each request holds a lease on the version it started with, and the last one out frees the memory. [`Release.java`](engine/src/main/java/dev/curio/engine/release/Release.java)
+
+**It degrades instead of failing.** Ranked → matched → related → popular: each level needs less than the one above. Time limits, circuit breakers and a cap on concurrent work decide when to step down, and a hung model can't take the rest with it. [`Guard.java`](engine/src/main/java/dev/curio/engine/recommend/Guard.java)
+
+**Exact search, no vector database.** Processor vector instructions compare a visitor with every listing in about 4 milliseconds. There is no approximate index to tune and no accuracy lost to one. [`SimdVectorMath.java`](engine/src/main/java/dev/curio/engine/recommend/SimdVectorMath.java)
+
+**The explanations are real.** They are read off the calculation that made the list, not written afterwards. A test checks that asking for one never changes the answer. [`Explanation.java`](engine/src/main/java/dev/curio/engine/recommend/Explanation.java)
+
+[How Curio works](docs/architecture.md) covers all of this in depth, with the reasons behind each decision.
 
 ## Results
 
-**Does each model earn its place?** Every method was asked the same 19,760 questions: given what a shopper did before they first met a listing, would we have suggested it? The answers come from days no model had learned from.
+### Does each model earn its place?
 
-| Method | Right listing in the first ten |
-|---|---:|
-| Most popular | 0.1% |
-| Collaborative filtering | 3.9% |
-| Title matching, no training (only to compare) | 15.6% |
-| Two-tower | 21.3% |
-| Two-tower + ranker | 24.3% |
-| Two-tower + ranker + variety rule | 21.7% |
-| **What the shop shows:** all of that + shared page | **20.6%** (19.9 to 21.3) |
+Every method was asked the same questions: *given what a shopper did before they first met a listing, would we have suggested it?*
 
-The last two steps give up 3.7 points on purpose. The variety rule stops a page of the same thing, and the shared page makes room for every recent interest: every one with anything to suggest shows up on the first page, against 47% before. The questions only cover listings that were already active, which is 14% of what shoppers went on to like. [Full results](docs/results/models-final.md), [every setting tried](docs/results/tuning.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-dark.svg">
+  <img alt="How often the right listing is in the first ten. Most popular 0.1%, collaborative filtering 3.9%, title matching without training 15.6%, two-tower model 21.3%, plus ranker 24.3%, plus variety rule 21.6%, plus shared page, which is what the shop shows, 20.6%" src="docs/images/results-light.svg">
+</picture>
 
-**Does it hold up?** Each row is a minute at 200 requests a second, every list with its explanation, with something broken for part of it.
+- **The last two steps trade 3.7 points for a better page.** Without them it fills up with more of the same. With them, every recent interest that has anything to suggest is on the first page, up from 47%.
+- **It works for listings nobody has clicked yet.** The two-tower model reads titles, brands and prices, not listing ids. On listings with no earlier activity it still finds the right one 22.8% of the time, against 3.1% for collaborative filtering.
+- **The score comes from the shopper's own history.** Given somebody else's, the same models drop to 0.04%.
 
-| | 99% within | Slowest | Failed recommendations |
+These are offline scores on listings that were already active. [Full results](docs/results/models-final.md) has the method, the 95% intervals and what the questions leave out, and [every setting tried](docs/results/tuning.md) is written up too.
+
+### Does it hold up when things break?
+
+The live dashboard over four minutes at 200 requests a second. The ranker fails, then the visitor model hangs, then the models are switched and rolled back. A simpler level takes over each time, and **every request still gets an answer**:
+
+![Dashboard: when a model step fails, a simpler level takes over and requests keep being answered at the same rate](docs/images/failures.png)
+
+Each official drill runs for a minute at the same rate, searching all 180,812 listings and explaining every list:
+
+| Drill | 99% within | Slowest | Failed recommendations |
 |---|---:|---:|---:|
-| Nothing broken | 9.0 ms | under 13 ms | 0 |
-| Ranker hangs | 8.9 ms | under 34 ms | 0 |
-| Visitor model hangs | 9.5 ms | under 45 ms | 0 |
-| Four model switches | 9.1 ms | under 17 ms | 0 |
-| Database frozen | 9.3 ms | under 22 ms | 0 |
+| Nothing broken | 9.0 ms | under 13 ms | **0** |
+| Ranker fails | 9.0 ms | under 16 ms | **0** |
+| Ranker hangs | 8.9 ms | under 34 ms | **0** |
+| Visitor model hangs | 9.5 ms | under 45 ms | **0** |
+| Four model switches | 9.1 ms | under 17 ms | **0** |
+| Database freezes | 9.3 ms | under 23 ms | **0** |
 
-While the database is frozen, clicks are refused with a clear message instead of being silently lost. [Full results](docs/results/speed.md), including where the limit is.
+At 800 requests a second every list is still fully ranked, 99% of them within 26 ms. At 1,200 the engine answers with simpler lists instead of making people wait. While the database is frozen, clicks are refused with a clear message rather than silently lost.
 
-## Use the real data
+All of it ran on one laptop that was also running the database and the load generator. [Full results](docs/results/speed.md).
 
-The [MerRec dataset](docs/data.md) is free for non-commercial use. You need [uv](https://docs.astral.sh/uv/), about 10 GB of disk space, and ideally an NVIDIA card.
+## Train it on real data
+
+The [MerRec dataset](docs/data.md) from Mercari is free for non-commercial use. You need [uv](https://docs.astral.sh/uv/), about 10 GB of disk space, and ideally an NVIDIA card.
 
 ```bash
 cd ml
-uv sync --extra gpu                                   # or --extra cpu
-uv run --no-sync curio fetch                          # about 2.8 GB
-uv run --no-sync curio prepare
-uv run --no-sync curio train final --release          # about 20 minutes
+uv sync --extra gpu                            # or --extra cpu
+uv run --no-sync curio fetch                   # about 2.8 GB
+uv run --no-sync curio prepare                 # SQL pipeline and its checks
+uv run --no-sync curio train final --release   # about 20 minutes on a laptop RTX 3070
 cd ..
 CURIO_RELEASES_DIR=./releases docker compose up --build --wait
 ```
 
-In PowerShell, set variables first: `$env:CURIO_RELEASES_DIR="./releases"`.
+In PowerShell, run `$env:CURIO_RELEASES_DIR="./releases"` before the last command instead.
 
 ## What's inside
 
-| | |
-|---|---|
-| [`ml/`](ml) | Data pipeline, models, evaluation. Python, DuckDB, PyTorch, MLflow |
-| [`engine/`](engine) | Serving. Java 17, Spring Boot, ONNX Runtime, PostgreSQL |
-| [`shop/`](shop) | The demo. React, TypeScript |
-| [`ops/`](ops) | Load tests, failure drills, metrics. k6, Prometheus, Grafana |
+| | | Built with |
+|---|---|---|
+| [`ml/`](ml) | Data pipeline, models, evaluation, releases | Python, PyTorch, DuckDB, MLflow |
+| [`engine/`](engine) | Records clicks and serves recommendations | Java 17, Spring Boot, ONNX Runtime, PostgreSQL |
+| [`shop/`](shop) | The demo and its look under the hood | React, TypeScript, Vite |
+| [`ops/`](ops) | Load tests, failure drills, dashboard | k6, Prometheus, Grafana |
 
-There are 234 automated tests and 22 more in a real browser. They train every model on made-up data, check that Java and Python give the same lists, break things on purpose, and check accessibility. Every push runs them, along with security scans.
-
-## Limits
-
-- **Offline scores compare methods. They don't prove more sales.** Shoppers in the data could only react to what Mercari showed them. Proving more would take a live experiment.
-- It runs as one engine on one machine, with no login. Don't put it on the internet as it is.
-- Listings have no photos, because the dataset has none.
+The tests train every model on made-up data, compare Java's lists with Python's, break models and the database on purpose, and check the shop's accessibility. GitHub runs all of them on every push, along with code scanning.
 
 ## Credits
 
-Trained on [MerRec](https://huggingface.co/datasets/mercari-us/merrec) by Mercari, described in [Li and others, 2024](https://arxiv.org/abs/2402.14230) and licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Neither the data nor models trained on it are in this repository. The recording above shows listing titles from it. Curio isn't connected to Mercari.
+Trained on [MerRec](https://huggingface.co/datasets/mercari-us/merrec) by Mercari, described in [Li and others, 2024](https://arxiv.org/abs/2402.14230) and licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Neither the data nor models trained on it are in this repository. The pictures above show listing titles from it. Curio isn't connected to Mercari.
 
-The code is under the [MIT licence](LICENSE).
+The code is under the [MIT license](LICENSE).

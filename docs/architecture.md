@@ -2,6 +2,15 @@
 
 This page follows a click through the system, then covers how models get there, what happens when things break, and why it is built this way.
 
+- [The parts](#the-parts)
+- [A click, start to finish](#a-click-start-to-finish)
+- [Working out a list](#working-out-a-list)
+- [When something breaks](#when-something-breaks)
+- [Releases](#releases)
+- [Decisions worth explaining](#decisions-worth-explaining)
+- [What it doesn't do](#what-it-doesnt-do)
+- [Where to look in the code](#where-to-look-in-the-code)
+
 ## The parts
 
 | Part | Job | Built with |
@@ -15,6 +24,21 @@ Python and Java never call each other. A **release folder** is the only thing th
 
 ## A click, start to finish
 
+```mermaid
+sequenceDiagram
+  participant S as Shop
+  participant E as Engine
+  participant D as PostgreSQL
+  S->>E: POST /v1/events (like)
+  E->>D: save the event
+  D-->>E: saved
+  Note over E: update the visitor in memory
+  E-->>S: 201 confirmed
+  S->>E: GET /v1/recommendations
+  Note over E: history from memory,<br/>then find, rank and lay out
+  E-->>S: nine finds, with reasons
+```
+
 1. The shop sends `POST /v1/events` with a visitor id, a listing and an action. The shop picks the event id, so sending the same event twice does nothing.
 2. The engine saves the event to PostgreSQL, then updates its in-memory copy of that visitor, and only then replies.
 3. The shop asks for `GET /v1/recommendations`. The visitor's history comes from memory, so this step doesn't touch the database.
@@ -24,7 +48,7 @@ Because step 2 finishes before the reply goes out, **the next request always inc
 ## Working out a list
 
 ```mermaid
-flowchart LR
+flowchart TB
   H[Last 20 listings] --> V[Visitor model]
   V --> S[Compare with every listing]
   H --> G[Related product groups]
@@ -32,11 +56,11 @@ flowchart LR
   S -->|200| C[Candidates]
   G -->|100| C
   P -->|50| C
-  C --> R[Ranker] --> D[Variety rule] --> E[Shared page] --> L[Finds with reasons]
+  C --> R[Ranker] --> D[Variety rule,<br/>then shared page] --> L[Finds with reasons]
 ```
 
 - **Visitor model.** Half of the two-tower model. It turns the last 20 listings, how keen the visitor was on each and how long ago they were into one vector. Listing vectors were computed ahead of time in Python.
-- **Comparing with every listing.** This is an exact search over the whole catalogue, not an approximate index. With the processor's vector instructions it takes about 3.5 milliseconds for 177,000 listings (5.3 without them), so an index would add complexity and lose accuracy to save very little. It would need another look at a few million listings.
+- **Comparing with every listing.** This is an exact search over the whole catalog, not an approximate index. With the processor's vector instructions it takes about 3.5 milliseconds for 177,000 listings (5.3 without them), so an index would add complexity and lose accuracy to save very little. It would need another look at a few million listings.
 - **Related product groups.** Collaborative filtering on brand plus category, because most single listings are seen by one or two people.
 - **Ranker.** A small network that scores every candidate on 15 inputs, such as similarity, popularity, price gap and shared brands.
 - **Variety rule.** Limits how many picks can share a product group or brand. It costs some measured accuracy, which the results page shows, and avoids a page of near-identical cards. Listings without a brand are never limited.
@@ -52,6 +76,13 @@ The dots in the shop are those vectors. Each of the 64 numbers is a dot, and big
 `method` asks for a simpler level on purpose, so that the shop can answer "what if it knew less?" with a real list.
 
 ## When something breaks
+
+```mermaid
+flowchart LR
+  R[Ranked] -->|ranker fails<br/>or is too slow| M[Matched]
+  R -->|visitor model fails<br/>or is too slow| L[Related]
+  R -->|no history yet,<br/>or too busy| P[Popular]
+```
 
 Each level needs less than the one above it. The engine starts at the top and steps down only as far as it has to.
 
@@ -109,3 +140,16 @@ Rounding can swap two listings with nearly equal scores, so one place in ten may
 - Models are trained by hand, not on a schedule. New listings need a new release.
 - There are no accounts. A visitor is a random id kept in the browser, and "Start over" deletes everything stored under it.
 - There is no login on the engine. Docker publishes it to this machine only, and the admin port must never be public.
+
+## Where to look in the code
+
+| To see | Open |
+|---|---|
+| How clicks are saved and remembered, in order | [`Visitors.java`](../engine/src/main/java/dev/curio/engine/events/Visitors.java) |
+| How a request steps down from one level to the next | [`RecommendationService.java`](../engine/src/main/java/dev/curio/engine/recommend/RecommendationService.java) |
+| Time limits and pausing a failing step | [`Guard.java`](../engine/src/main/java/dev/curio/engine/recommend/Guard.java), [`CircuitBreaker.java`](../engine/src/main/java/dev/curio/engine/recommend/CircuitBreaker.java) |
+| The search over every listing | [`VectorIndex.java`](../engine/src/main/java/dev/curio/engine/recommend/VectorIndex.java), [`SimdVectorMath.java`](../engine/src/main/java/dev/curio/engine/recommend/SimdVectorMath.java) |
+| Checking a release and switching to it | [`ReleaseLoader.java`](../engine/src/main/java/dev/curio/engine/release/ReleaseLoader.java), [`ReleaseManager.java`](../engine/src/main/java/dev/curio/engine/release/ReleaseManager.java), [`Release.java`](../engine/src/main/java/dev/curio/engine/release/Release.java) |
+| The two models | [`two_tower.py`](../ml/src/curio/models/two_tower.py), [`ranker.py`](../ml/src/curio/models/ranker.py) |
+| The same list, worked out in Python | [`recommend.py`](../ml/src/curio/recommend.py) |
+| Breaking things on purpose | [`FailureTest.java`](../engine/src/test/java/dev/curio/engine/api/FailureTest.java), [`DatabaseDownTest.java`](../engine/src/test/java/dev/curio/engine/api/DatabaseDownTest.java), [`drills.py`](../ops/drills.py) |
