@@ -30,7 +30,7 @@ Run these with `uv run --no-sync curio …`:
 
 `sample` writes made-up data instead of downloading. Add `--data sample` to the later steps to use it.
 
-Training takes about 15 minutes on a laptop RTX 3070. It watches the card's temperature and takes short rests, because a laptop card that overheats slows down far more than the rests cost.
+Training takes about 20 minutes on a laptop RTX 3070. It watches the card's temperature and takes short rests, because a laptop card that overheats slows down far more than the rests cost.
 
 ## The models
 

@@ -125,7 +125,8 @@ DRILLS: list[tuple[str, str, Callable[[dict], None] | None]] = [
     ("Releases switch", "Four switches, two of them rollbacks.", switch_and_roll_back),
     (
         "Database freezes",
-        "PostgreSQL is paused for 20 seconds, so it accepts connections but never answers.",
+        "PostgreSQL is paused for 20 seconds, so it accepts connections but never answers. All of "
+        "these visitors are in the engine's memory by then. A new one would get popular listings.",
         broken(lambda: compose("pause", "db"), lambda: compose("unpause", "db")),
     ),
 ]
@@ -243,7 +244,8 @@ def page(facts: dict, drills: list[dict]) -> str:
             "",
             "## Finding the limit",
             "",
-            "Nothing broken, 30 seconds at each rate.",
+            "Nothing broken, 30 seconds at each rate. When there is more work than the processor can "
+            "do in time, the engine answers with simpler picks instead of making everybody wait.",
             "",
             "| Requests a second | Median | 95% | 99% | Slowest | Failed | Never sent | Answered by |",
             "|---:|---:|---:|---:|---:|---:|---:|---|",

@@ -39,7 +39,7 @@ class ServingSettings:
     popular_candidates: int = 50
     list_length: int = 48
     max_per_group: int = 3
-    max_per_brand: int = 6  # at most half of a page of 12
+    max_per_brand: int = 6
 
 
 @dataclass

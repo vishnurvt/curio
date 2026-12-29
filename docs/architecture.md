@@ -36,7 +36,7 @@ flowchart LR
 ```
 
 - **Visitor model.** Half of the two-tower model. It turns the last 20 listings, how keen the visitor was on each and how long ago they were into one vector. Listing vectors were computed ahead of time in Python.
-- **Comparing with every listing.** This is an exact search over the whole catalogue, not an approximate index. With the processor's vector instructions it takes a few milliseconds for 177,000 listings, so an index would add complexity and lose accuracy to save very little. It would need another look at a few million listings.
+- **Comparing with every listing.** This is an exact search over the whole catalogue, not an approximate index. With the processor's vector instructions it takes about 3.5 milliseconds for 177,000 listings (5.3 without them), so an index would add complexity and lose accuracy to save very little. It would need another look at a few million listings.
 - **Related product groups.** Collaborative filtering on brand plus category, because most single listings are seen by one or two people.
 - **Ranker.** A small network that scores every candidate on 15 inputs, such as similarity, popularity, price gap and shared brands.
 - **Variety rule.** Limits how many picks can share a product group or brand. It costs some measured accuracy, which the results page shows, and avoids a page of near-identical cards. Listings without a brand are never limited.

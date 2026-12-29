@@ -1,0 +1,125 @@
+# Curio
+
+**A recommendation engine that reacts to every click, and keeps working when its models don't.**
+
+Curio learns what people like from real marketplace activity and serves picks in a few milliseconds. The demo is a small secondhand shop: open a listing, and the next page already reflects it.
+
+![Browsing the shop: every listing opened changes the picks](docs/images/demo.gif)
+
+- **Fast:** 99% of recommendations within **7.3 ms** at 200 requests a second, searching all 180,812 listings, on a laptop that also ran the database and the load test.
+- **Hard to break:** with a failed model, a hung model, a frozen database or a model switch in the middle of traffic, **no recommendation request failed**.
+- **Measured honestly:** the listing a shopper went on to like is in the first ten **21.2%** of the time. Matching titles without any training gets 15.6%, and showing what is popular 0.1%.
+
+## Try it
+
+You need [Docker](https://docs.docker.com/get-docker/). It runs on a small made-up shop, so there is nothing to download first.
+
+```bash
+docker compose up --build --wait
+```
+
+Then open **http://localhost:3000** and look at a few listings.
+
+| | |
+|---|---|
+| Shop | http://localhost:3000 |
+| Dashboard | http://localhost:3001 |
+| Engine | http://localhost:8080/v1/categories |
+
+**Break something.** Start it with `CURIO_FAULTS_ENABLED=true`, then make the ranking model fail and keep browsing:
+
+```bash
+curl -X POST localhost:8081/actuator/faults -H 'Content-Type: application/json' -d '{"step":"RANK","mode":"FAIL"}'
+```
+
+The picks get simpler and the shop says so. Send `"mode":"NONE"` to repair it.
+
+**Switch models while it runs:**
+
+```bash
+curl -X POST localhost:8081/actuator/releases -H 'Content-Type: application/json' -d '{"version":"3-two-tower"}'
+curl -X POST localhost:8081/actuator/releases -H 'Content-Type: application/json' -d '{"version":"previous"}'
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[(Marketplace<br/>activity)] --> B[Python<br/>train and score]
+  B -->|release folder| C[Java engine]
+  D[Shop] -->|clicks| C
+  C -->|picks| D
+  C --- E[(PostgreSQL)]
+```
+
+1. **Find candidates.** A two-tower model turns the visitor's last 20 listings into a vector and compares it with every listing in the shop. Related products and popular listings add more.
+2. **Rank them.** A small network scores each candidate on 15 inputs, such as similarity, price and brand.
+3. **Mix and explain.** One brand can't fill the page, and each pick says why it is there.
+
+If a step fails or takes too long, the engine drops to a simpler one: ranked → matched → related → popular. [How Curio works](docs/architecture.md) covers this in full, with the reasons behind the design.
+
+## Results
+
+**Does each model earn its place?** Every method was asked the same 19,760 questions: given what a shopper did before they first met a listing, would we have suggested it? The answers come from days no model had seen, scored once.
+
+| Method | Right listing in the first ten |
+|---|---:|
+| Most popular | 0.1% |
+| Collaborative filtering | 3.9% |
+| Title matching, no training (only to compare) | 15.6% |
+| Two-tower | 21.2% |
+| Two-tower + ranker | 24.1% |
+| **What the shop shows:** two-tower + ranker + variety rule | **21.2%** (20.5 to 21.9) |
+
+The variety rule gives up about 3 points on purpose, so that a page isn't eight of the same thing. The questions only cover listings that were already active, which is 14% of what shoppers went on to like. [Full results](docs/results/models-final.md), [every setting tried](docs/results/tuning.md).
+
+**Does it hold up?** Each row is a minute at 200 requests a second, with something broken for part of it.
+
+| | 99% within | Slowest | Failed recommendations |
+|---|---:|---:|---:|
+| Nothing broken | 7.3 ms | under 13 ms | 0 |
+| Ranker hangs | 6.7 ms | under 34 ms | 0 |
+| Visitor model hangs | 6.7 ms | under 45 ms | 0 |
+| Four model switches | 6.9 ms | under 10 ms | 0 |
+| Database frozen | 7.0 ms | under 11 ms | 0 |
+
+While the database is frozen, clicks are refused with a clear message instead of being silently lost. [Full results](docs/results/speed.md), including where the limit is.
+
+## Use the real data
+
+The [MerRec dataset](docs/data.md) is free for non-commercial use. You need [uv](https://docs.astral.sh/uv/), about 10 GB of disk space, and ideally an NVIDIA card.
+
+```bash
+cd ml
+uv sync --extra gpu                                   # or --extra cpu
+uv run --no-sync curio fetch                          # about 2.8 GB
+uv run --no-sync curio prepare
+uv run --no-sync curio train final --release          # about 20 minutes
+cd ..
+CURIO_RELEASES_DIR=./releases docker compose up --build --wait
+```
+
+In PowerShell, set variables first: `$env:CURIO_RELEASES_DIR="./releases"`.
+
+## What's inside
+
+| | |
+|---|---|
+| [`ml/`](ml) | Data pipeline, models, evaluation. Python, DuckDB, PyTorch, MLflow |
+| [`engine/`](engine) | Serving. Java 17, Spring Boot, ONNX Runtime, PostgreSQL |
+| [`shop/`](shop) | The demo. React, TypeScript |
+| [`ops/`](ops) | Load tests, failure drills, metrics. k6, Prometheus, Grafana |
+
+There are 174 automated tests and 20 more in a real browser. They train every model on made-up data, check that Java and Python give the same lists, break things on purpose, and check accessibility. Every push runs them, along with security scans.
+
+## Limits
+
+- **Offline scores compare methods. They don't prove more sales.** Shoppers in the data could only react to what Mercari showed them. Proving more would take a live experiment.
+- It runs as one engine on one machine, with no login. Don't put it on the internet as it is.
+- Listings have no photos, because the dataset has none.
+
+## Credits
+
+Trained on [MerRec](https://huggingface.co/datasets/mercari-us/merrec) by Mercari, described in [Li and others, 2024](https://arxiv.org/abs/2402.14230) and licensed [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Neither the data nor models trained on it are in this repository. The recording above shows listing titles from it. Curio isn't connected to Mercari.
+
+The code is under the [MIT licence](LICENSE).

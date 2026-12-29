@@ -50,7 +50,8 @@ Each row changes one thing and is scored on the tuning days (May 24 to 26). The 
   memory of the search, so it isn't worth it here.
 - **Three passes.** Six learns the training days too well and does worse on new ones.
 - **3 per product group and 6 per brand.** Tighter limits throw away good picks. Looser ones score
-  higher still, but let one brand take most of the page. With 6, it can't take more than half of 12.
+  higher still, but let one brand fill the page. With these, at most 6 of the 8 picks on a page can
+  share a brand, and at most 3 a product type.
 - **History decay 0.5.** What somebody just looked at says far more than what they saw before. This
   mostly helps the simple methods, and they should be compared at their best. Item-to-item keeps
   0.85, which suits it better.

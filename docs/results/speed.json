@@ -1,0 +1,353 @@
+{
+  "facts": {
+    "date": "2026-12-29",
+    "rate": 200,
+    "processor": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+    "cores": 16,
+    "listings": 180812,
+    "steps": [
+      {
+        "rate": 400,
+        "duration": "30s",
+        "recommendations": {
+          "p(99)": 7.09067008,
+          "max": 963.862233,
+          "med": 5.149678,
+          "p(95)": 6.0980228
+        },
+        "events": {
+          "med": 4.524706,
+          "p(95)": 12.086022,
+          "p(99)": 15.791222719999999,
+          "max": 23.967581
+        },
+        "browsing": {
+          "p(99)": 1.4853905999999981,
+          "max": 1.823517,
+          "med": 0.89182,
+          "p(95)": 1.1744016
+        },
+        "requests": 17598,
+        "failed": 0,
+        "failedRecommendations": 0,
+        "failedEvents": 0,
+        "neverSent": 0,
+        "answers": {
+          "ranked": 9514,
+          "matched": 0,
+          "related": 0,
+          "popular": 0
+        },
+        "slowest": 11.184809
+      },
+      {
+        "rate": 800,
+        "duration": "30s",
+        "recommendations": {
+          "max": 968.800704,
+          "med": 6.093506,
+          "p(95)": 8.104628,
+          "p(99)": 10.587839800000038
+        },
+        "events": {
+          "med": 4.098444,
+          "p(95)": 11.589053999999997,
+          "p(99)": 14.930216079999974,
+          "max": 966.646211
+        },
+        "browsing": {
+          "p(99)": 1.6287055799999994,
+          "max": 2.451571,
+          "med": 0.977333,
+          "p(95)": 1.3913953499999998
+        },
+        "requests": 29538,
+        "failed": 0,
+        "failedRecommendations": 0,
+        "failedEvents": 0,
+        "neverSent": 0,
+        "answers": {
+          "ranked": 19261,
+          "matched": 0,
+          "related": 0,
+          "popular": 0
+        },
+        "slowest": 27.962026
+      },
+      {
+        "rate": 1200,
+        "duration": "30s",
+        "recommendations": {
+          "p(99)": 54.83169662,
+          "max": 976.703033,
+          "med": 16.546909499999998,
+          "p(95)": 51.38105165
+        },
+        "events": {
+          "med": 4.184226,
+          "p(95)": 11.6465222,
+          "p(99)": 16.792285799999956,
+          "max": 974.181938
+        },
+        "browsing": {
+          "med": 1.150541,
+          "p(95)": 1.6904753999999997,
+          "p(99)": 3.3015232400000025,
+          "max": 160.567809
+        },
+        "requests": 41582,
+        "failed": 3,
+        "failedRecommendations": 0,
+        "failedEvents": 2,
+        "neverSent": 6,
+        "answers": {
+          "ranked": 13915,
+          "matched": 12567,
+          "related": 1983,
+          "popular": 459
+        },
+        "slowest": 89.47848499999999
+      }
+    ]
+  },
+  "drills": [
+    {
+      "name": "Nothing broken",
+      "what": "The reference.",
+      "rate": 200,
+      "duration": "60s",
+      "recommendations": {
+        "med": 5.10819,
+        "p(95)": 6.342825999999998,
+        "p(99)": 7.317623820000001,
+        "max": 966.679436
+      },
+      "events": {
+        "p(95)": 12.018686299999997,
+        "p(99)": 15.749072819999999,
+        "max": 196.564035,
+        "med": 4.514038
+      },
+      "browsing": {
+        "med": 0.970692,
+        "p(95)": 1.3349224499999999,
+        "p(99)": 1.7742641599999973,
+        "max": 2.270526
+      },
+      "requests": 17606,
+      "failed": 0,
+      "failedRecommendations": 0,
+      "failedEvents": 0,
+      "neverSent": 0,
+      "answers": {
+        "ranked": 9615,
+        "matched": 0,
+        "related": 0,
+        "popular": 0
+      },
+      "slowest": 12.58291
+    },
+    {
+      "name": "Ranker fails",
+      "what": "Every ranker call throws an error for 20 seconds.",
+      "rate": 200,
+      "duration": "60s",
+      "recommendations": {
+        "med": 4.879026,
+        "p(95)": 5.764819,
+        "p(99)": 6.5999425,
+        "max": 966.950467
+      },
+      "events": {
+        "max": 20.594245,
+        "med": 4.5788305000000005,
+        "p(95)": 12.07986395,
+        "p(99)": 15.65726265
+      },
+      "browsing": {
+        "med": 0.8854905,
+        "p(95)": 1.1565652999999998,
+        "p(99)": 1.5318010099999992,
+        "max": 2.467273
+      },
+      "requests": 17693,
+      "failed": 0,
+      "failedRecommendations": 0,
+      "failedEvents": 0,
+      "neverSent": 0,
+      "answers": {
+        "ranked": 6044,
+        "matched": 3547,
+        "related": 0,
+        "popular": 0
+      },
+      "slowest": 11.184809
+    },
+    {
+      "name": "Ranker hangs",
+      "what": "Every ranker call takes 2 seconds, for 20 seconds.",
+      "rate": 200,
+      "duration": "60s",
+      "recommendations": {
+        "med": 4.8627115,
+        "p(95)": 5.756826599999999,
+        "p(99)": 6.715275699999997,
+        "max": 965.866569
+      },
+      "events": {
+        "med": 4.4961645,
+        "p(95)": 12.1403142,
+        "p(99)": 16.330901670000006,
+        "max": 977.71589
+      },
+      "browsing": {
+        "p(99)": 1.366983,
+        "max": 1.556011,
+        "med": 0.901823,
+        "p(95)": 1.149301
+      },
+      "requests": 17453,
+      "failed": 0,
+      "failedRecommendations": 0,
+      "failedEvents": 0,
+      "neverSent": 0,
+      "answers": {
+        "ranked": 6043,
+        "matched": 3577,
+        "related": 0,
+        "popular": 0
+      },
+      "slowest": 33.554431
+    },
+    {
+      "name": "Visitor model hangs",
+      "what": "The same for the model everything else depends on.",
+      "rate": 200,
+      "duration": "60s",
+      "recommendations": {
+        "med": 4.82743,
+        "p(95)": 5.6883985,
+        "p(99)": 6.660797240000001,
+        "max": 962.965182
+      },
+      "events": {
+        "med": 4.508488,
+        "p(95)": 11.823768,
+        "p(99)": 15.40036120000001,
+        "max": 964.37226
+      },
+      "browsing": {
+        "med": 0.881064,
+        "p(95)": 1.1170772999999998,
+        "p(99)": 1.2848126399999995,
+        "max": 1.90351
+      },
+      "requests": 17507,
+      "failed": 0,
+      "failedRecommendations": 0,
+      "failedEvents": 0,
+      "neverSent": 0,
+      "answers": {
+        "ranked": 5974,
+        "matched": 0,
+        "related": 3625,
+        "popular": 0
+      },
+      "slowest": 44.739241
+    },
+    {
+      "name": "Releases switch",
+      "what": "Four switches, two of them rollbacks.",
+      "rate": 200,
+      "duration": "60s",
+      "recommendations": {
+        "med": 4.893901,
+        "p(95)": 5.926628099999999,
+        "p(99)": 6.872355720000002,
+        "max": 1843.828878
+      },
+      "events": {
+        "p(99)": 15.621432549999998,
+        "max": 972.769492,
+        "med": 4.564413,
+        "p(95)": 11.94878025
+      },
+      "browsing": {
+        "med": 0.9246335,
+        "p(95)": 1.2055155000000002,
+        "p(99)": 1.5262345999999987,
+        "max": 2.040086
+      },
+      "requests": 17589,
+      "failed": 0,
+      "failedRecommendations": 0,
+      "failedEvents": 0,
+      "neverSent": 0,
+      "answers": {
+        "ranked": 6642,
+        "matched": 1453,
+        "related": 1472,
+        "popular": 0
+      },
+      "slowest": 9.786707999999999,
+      "switches": [
+        {
+          "asked": "3-two-tower",
+          "live": "3-two-tower",
+          "seconds": 3.79
+        },
+        {
+          "asked": "previous",
+          "live": "4-ranker",
+          "seconds": 3.76
+        },
+        {
+          "asked": "2-collaborative",
+          "live": "2-collaborative",
+          "seconds": 2.82
+        },
+        {
+          "asked": "previous",
+          "live": "4-ranker",
+          "seconds": 3.74
+        }
+      ]
+    },
+    {
+      "name": "Database freezes",
+      "what": "PostgreSQL is paused for 20 seconds, so it accepts connections but never answers. All of these visitors are in the engine's memory by then. A new one would get popular listings.",
+      "rate": 200,
+      "duration": "60s",
+      "recommendations": {
+        "med": 5.055503,
+        "p(95)": 6.0247934999999995,
+        "p(99)": 6.957795200000011,
+        "max": 966.69196
+      },
+      "events": {
+        "p(95)": 500.9557208,
+        "p(99)": 501.37420192,
+        "max": 3005.932399,
+        "med": 5.668858999999999
+      },
+      "browsing": {
+        "med": 0.9936185,
+        "p(95)": 501.24814705,
+        "p(99)": 501.74561937,
+        "max": 3011.517875
+      },
+      "requests": 17589,
+      "failed": 738,
+      "failedRecommendations": 0,
+      "failedEvents": 550,
+      "neverSent": 0,
+      "answers": {
+        "ranked": 9631,
+        "matched": 0,
+        "related": 0,
+        "popular": 0
+      },
+      "slowest": 11.184809
+    }
+  ]
+}
