@@ -41,8 +41,14 @@ public class ReleaseLoader {
 
     private static final Logger log = LoggerFactory.getLogger(ReleaseLoader.class);
 
-    /** Rounds of worked examples, so the first real request isn't the slow one. */
+    /**
+     * Rounds of worked examples. Code that has just started is slow until it has run many times, and
+     * the first real request shouldn't be the one to find out. After that one round is the check
+     * itself, and a second one settles the new models.
+     */
     private static final int WARM_UP_ROUNDS = 20;
+
+    private static final int ROUNDS = 2;
 
     private static final float VECTOR_TOLERANCE = 1e-3f;
 
@@ -56,6 +62,7 @@ public class ReleaseLoader {
 
     private final JsonMapper json;
     private final VectorMath math = VectorMath.best();
+    private volatile boolean warm;
 
     public ReleaseLoader(JsonMapper json) {
         this.json = json;
@@ -99,6 +106,7 @@ public class ReleaseLoader {
             }
             Recommender recommender = new Recommender(manifest, items, related, index, tower, ranker);
             checkExamples(folder, recommender);
+            warm |= models.ranker(); // only the ranker's examples touch everything
             Release release = new Release(manifest, fingerprint(folder), recommender, tower, ranker);
             finished = true;
             return release;
@@ -218,7 +226,8 @@ public class ReleaseLoader {
             throw new InvalidReleaseException("the release has no worked examples");
         }
         Cancellation never = new Cancellation();
-        for (int round = 0; round < WARM_UP_ROUNDS; round++) {
+        int rounds = warm ? ROUNDS : WARM_UP_ROUNDS;
+        for (int round = 0; round < rounds; round++) {
             for (int i = 0; i < examples.cases().size(); i++) {
                 WorkedExamples.Case example = examples.cases().get(i);
                 History history = new History(example.history().stream()

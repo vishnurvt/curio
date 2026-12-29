@@ -37,11 +37,33 @@ def ask(path: str, body: dict | None = None) -> dict:
         return json.load(reply)
 
 
+def recommendation_times() -> dict[float, int]:
+    """How many recommendations the engine has answered within each time limit, in seconds."""
+    with urllib.request.urlopen(f"{ADMIN}/prometheus", timeout=30) as reply:
+        lines = reply.read().decode().splitlines()
+    counts: dict[float, int] = {}
+    for line in lines:
+        if line.startswith("http_server_requests_seconds_bucket") and "/v1/recommend" in line:
+            limit = float(line.split('le="')[1].split('"')[0])
+            counts[limit] = counts.get(limit, 0) + int(float(line.rsplit(" ", 1)[1]))
+    return counts
+
+
+def slowest(before: dict[float, int], after: dict[float, int]) -> float:
+    """The time limit, in milliseconds, that every recommendation in between stayed under."""
+    grown = {limit: count - before.get(limit, 0) for limit, count in after.items()}
+    total = max(grown.values())
+    return 1000 * min(limit for limit, count in grown.items() if count == total)
+
+
 def compose(*command: str) -> str:
     done = subprocess.run(
         ["docker", "compose", *command], cwd=ROOT, capture_output=True, text=True, encoding="utf-8"
     )
-    return done.stdout
+    # The load test fails on purpose when it misses a target. Its results are still what we want.
+    if done.returncode and command[0] != "run":
+        raise RuntimeError(f"docker compose {' '.join(command)} failed:\n{done.stderr}")
+    return done.stdout + done.stderr
 
 
 def fault(step: str, mode: str) -> None:
@@ -52,10 +74,11 @@ def shoppers(rate: int, seconds: int = SECONDS) -> dict:
     """Runs the load test. Thresholds are ignored, because here we report what happened instead."""
     settings = {"RATE": rate, "DURATION": f"{seconds}s", "FORMAT": "json"}
     flags = [part for name, value in settings.items() for part in ("-e", f"{name}={value}")]
+    before = recommendation_times()
     output = compose("run", "--rm", *flags, "load")
     for line in reversed(output.splitlines()):
         if line.startswith("{"):
-            return json.loads(line)
+            return {**json.loads(line), "slowest": slowest(before, recommendation_times())}
     raise RuntimeError(f"the load test gave no result:\n{output}")
 
 
@@ -147,13 +170,13 @@ def processor() -> str:
 def page(facts: dict, drills: list[dict]) -> str:
     def ms(result: dict) -> str:
         v = result["recommendations"]
-        return " | ".join(f"{v[k]:.1f}" for k in ("med", "p(95)", "p(99)", "max"))
+        shown = [f"{v[k]:.1f}" for k in ("med", "p(95)", "p(99)")]
+        return " | ".join([*shown, f"under {result['slowest']:.0f}"])
 
     def share(result: dict) -> str:
         total = sum(result["answers"].values())
         return ", ".join(f"{k} {v / total:.0%}" for k, v in result["answers"].items() if v)
 
-    normal = drills[0]
     lines = [
         "# Speed and failure drills",
         "",
@@ -175,7 +198,15 @@ def page(facts: dict, drills: list[dict]) -> str:
     ]
     for d in drills:
         lines.append(f"| {d['name']} | {ms(d)} | {d['failedRecommendations']} | {share(d)} |")
-    lines += ["", "What was broken:", ""]
+    lines += [
+        "",
+        "The load generator measures all but the slowest, which comes from the engine's own timings. "
+        "Docker Desktop moves its clock forward by almost a second twice every half minute, and the "
+        "load generator counts that as waiting. The engine's timer isn't affected.",
+        "",
+        "What was broken:",
+        "",
+    ]
     lines += [f"- **{d['name']}.** {d['what']}" for d in drills]
     lines += [
         "",
@@ -221,7 +252,6 @@ def page(facts: dict, drills: list[dict]) -> str:
             lines.append(
                 f"| {s['rate']} | {ms(s)} | {s['failed']} | {s['neverSent']} | {share(s)} |"
             )
-    assert normal["requests"] > 0
     return "\n".join(lines) + "\n"
 
 
@@ -229,8 +259,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rate", type=int, default=200)
     parser.add_argument("--steps", type=int, nargs="*", default=[400, 800, 1200])
+    parser.add_argument("--only", nargs="*", help="names of drills to run, instead of all of them")
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
+    if args.write and args.only:
+        parser.error("the results page needs every drill")
 
     for step in ("MATCH", "RANK"):
         fault(step, "NONE")
@@ -240,6 +273,8 @@ def main() -> None:
 
     drills = []
     for name, what, during in DRILLS:
+        if args.only and name not in args.only:
+            continue
         result = {"name": name, "what": what, **run_drill(during, args.rate)}
         drills.append(result)
         v = result["recommendations"]

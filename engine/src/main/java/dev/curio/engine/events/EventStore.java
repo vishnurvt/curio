@@ -3,17 +3,25 @@ package dev.curio.engine.events;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.stereotype.Repository;
 
 /** The permanent record of what visitors did. */
 @Repository
 public class EventStore {
 
+    /** A history normally takes about a millisecond to read. */
+    private static final int QUICK_LIMIT_MILLIS = 300;
+
+    private final JdbcTemplate template;
     private final JdbcClient jdbc;
 
-    public EventStore(JdbcClient jdbc) {
-        this.jdbc = jdbc;
+    public EventStore(JdbcTemplate template) {
+        this.template = template;
+        this.jdbc = JdbcClient.create(template);
     }
 
     /** Saves an event. False means the same event id was already there, so nothing changed. */
@@ -32,8 +40,28 @@ public class EventStore {
                 == 1;
     }
 
+    /**
+     * The same as {@link #load}, but gives up after a fraction of a second when the database doesn't
+     * answer. For requests that can do without it.
+     */
+    VisitorMemory loadQuickly(UUID visitorId, int limit) {
+        return template.execute((ConnectionCallback<VisitorMemory>) connection -> {
+            int usual = connection.getNetworkTimeout();
+            connection.setNetworkTimeout(Runnable::run, QUICK_LIMIT_MILLIS);
+            VisitorMemory memory =
+                    load(JdbcClient.create(new SingleConnectionDataSource(connection, true)), visitorId, limit);
+            // After a failure the pool throws the connection away, so there is nothing to put back.
+            connection.setNetworkTimeout(Runnable::run, usual);
+            return memory;
+        });
+    }
+
     /** Rebuilds a visitor from saved events, keeping their newest listings. */
     VisitorMemory load(UUID visitorId, int limit) {
+        return load(jdbc, visitorId, limit);
+    }
+
+    private static VisitorMemory load(JdbcClient jdbc, UUID visitorId, int limit) {
         VisitorMemory memory = new VisitorMemory(limit);
         jdbc.sql("""
                         SELECT listing_id, liked, in_cart, last_at FROM (

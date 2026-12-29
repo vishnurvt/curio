@@ -155,7 +155,7 @@ public class Visitors {
                 return null;
             }
             try {
-                VisitorMemory loaded = store.load(visitorId, remember);
+                VisitorMemory loaded = store.loadQuickly(visitorId, remember);
                 loads.succeeded(pass);
                 slot.memory = loaded;
                 return loaded;
