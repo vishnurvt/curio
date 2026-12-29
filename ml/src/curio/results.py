@@ -244,8 +244,6 @@ def report(summary: dict) -> str:
         f"{dates['start']}. A shopper may have known a listing from before.",
         "- The ranges cover which shoppers were sampled, not which days, nor the luck of one training "
         "run. Small differences between the tuning and final runs mean little.",
-        "- The two simple methods marked * use the same recency weights as collaborative filtering and "
-        "were not tuned further.",
         "",
     ]
     return "\n".join(lines)

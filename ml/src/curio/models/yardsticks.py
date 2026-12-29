@@ -8,6 +8,8 @@ A trained model should beat the obvious alternatives, not only popularity:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 import torch
 from scipy import sparse
@@ -16,6 +18,14 @@ from torch import Tensor
 from curio.dataset import TITLE_BUCKETS, Events, Listings
 from curio.history import Examples
 from curio.models.collaborative import history_weights
+
+
+@dataclass(frozen=True)
+class YardstickSettings:
+    """The best values found on the tuning days, so that the comparison is a fair one."""
+
+    title_decay: float = 0.5
+    item_to_item_decay: float = 0.85
 
 
 def _unit_rows(matrix: sparse.csr_matrix) -> sparse.csr_matrix:

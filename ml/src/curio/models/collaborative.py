@@ -22,7 +22,7 @@ class CollaborativeSettings:
     neighbours: int = 50
     shrink: float = 10.0  # damps groups that only a few shoppers share
     max_groups_per_shopper: int = 100
-    recency_decay: float = 0.85  # each older history entry counts a little less
+    recency_decay: float = 0.5  # each older history entry counts half as much as the one after it
     popularity_weight: float = 0.02  # orders listings inside a group
 
 

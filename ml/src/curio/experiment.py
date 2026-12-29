@@ -38,7 +38,7 @@ from curio.metrics import (
 from curio.models.collaborative import CollaborativeSettings, RelatedGroups, fit_related_groups
 from curio.models.ranker import Ranker, RankerSettings, train_ranker
 from curio.models.two_tower import TwoTower, TwoTowerSettings, encode_listings, train_two_tower
-from curio.models.yardsticks import ItemToItem, TitleMatch
+from curio.models.yardsticks import ItemToItem, TitleMatch, YardstickSettings
 from curio.recommend import (
     Batch,
     Candidates,
@@ -86,6 +86,7 @@ class Settings:
     two_tower: TwoTowerSettings = field(default_factory=TwoTowerSettings)
     ranker: RankerSettings = field(default_factory=RankerSettings)
     serving: ServingSettings = field(default_factory=ServingSettings)
+    yardsticks: YardstickSettings = field(default_factory=YardstickSettings)
     max_per_shopper: int = 10  # questions per shopper when training the ranker and scoring
     ranker_examples: int = 60_000
 
@@ -156,12 +157,17 @@ def reach(world: World, start: int, end: int, items: np.ndarray) -> dict[str, fl
 def make_yardsticks(
     world: World, snapshot: Snapshot, settings: Settings, device: torch.device
 ) -> dict[str, TitleMatch | ItemToItem]:
-    decay = settings.collaborative.recency_decay
+    s = settings.yardsticks
     return {
         "item_to_item": ItemToItem(
-            world.events, world.listings, snapshot.items, snapshot.cutoff, decay, device
+            world.events,
+            world.listings,
+            snapshot.items,
+            snapshot.cutoff,
+            s.item_to_item_decay,
+            device,
         ),
-        "title": TitleMatch(world.listings, snapshot.items, decay, device),
+        "title": TitleMatch(world.listings, snapshot.items, s.title_decay, device),
     }
 
 
@@ -468,7 +474,7 @@ def score_new_listings(
         questions = questions.take(np.sort(pick))
     catalogue = make_catalogue(world, snapshot, tower, related, settings, device)
     lookup = make_lookup(world, catalogue, tower, questions, device)
-    titles = TitleMatch(ls, rows, settings.collaborative.recency_decay, device)
+    titles = TitleMatch(ls, rows, settings.yardsticks.title_decay, device)
     ranks: dict[str, list[np.ndarray]] = {"group": [], "title": [], "match": []}
     cool = _cooler(device)
     for index in _chunks(len(questions), 256):

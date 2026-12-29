@@ -38,8 +38,8 @@ class ServingSettings:
     group_candidates: int = 100
     popular_candidates: int = 50
     list_length: int = 48
-    max_per_group: int = 2
-    max_per_brand: int = 4
+    max_per_group: int = 3
+    max_per_brand: int = 6  # at most half of a page of 12
 
 
 @dataclass
