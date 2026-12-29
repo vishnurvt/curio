@@ -1,5 +1,6 @@
 * text=auto eol=lf
-*.cmd text eol=crlf
+# Windows scripts are stored with the line ends they need, the way Maven and Dependabot write them.
+*.cmd -text
 *.ps1 text eol=lf
 *.png binary
 *.gif binary
