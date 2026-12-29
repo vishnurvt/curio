@@ -21,6 +21,7 @@ import numpy as np
 import torch
 from torch import Tensor
 
+from curio.cooling import Cooler
 from curio.dataset import Events, Listings, Snapshot, SnapshotSettings, Warehouse, seconds
 from curio.history import Examples, build_examples
 from curio.metrics import (
@@ -284,8 +285,9 @@ def train_tower(
         log(f"  towers, pass {epoch + 1}: loss {facts['loss']:.4f}, {facts['seconds']:.0f}s")
 
     return train_two_tower(
-        examples, world.listings, world.known_items(end), settings.two_tower, device, on_epoch
-    )
+        examples, world.listings, world.known_items(end), settings.two_tower, device, on_epoch,
+        between_steps=Cooler() if device.type == "cuda" else None,
+    )  # fmt: skip
 
 
 def run(

@@ -23,8 +23,8 @@ _WORD = re.compile(r"[a-z0-9]+|[^\W\d_a-z]+")
 class SnapshotSettings:
     """Which listings count as live, and how popularity is measured."""
 
-    active_days: int = 7
-    min_shoppers: int = 2
+    active_days: int = 3
+    min_shoppers: int = 3
     popularity_days: int = 7
 
 

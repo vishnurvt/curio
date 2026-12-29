@@ -32,9 +32,9 @@ class TwoTowerSettings:
     feature_dropout: float = 0.1  # hides a brand or product group now and then
     temperature: float = 0.05
     view_weight: float = 0.3  # a view counts less than a like
-    batch_size: int = 1024
+    batch_size: int = 2048
     extra_negatives: int = 4096
-    learning_rate: float = 1.5e-3
+    learning_rate: float = 2e-3
     weight_decay: float = 1e-5
     epochs: int = 3
     max_examples: int = 0  # 0 means all of them
@@ -75,9 +75,10 @@ class ListingTower(nn.Module):
     def __init__(self, sizes: dict[str, int], s: TwoTowerSettings) -> None:
         super().__init__()
         self.feature_dropout = s.feature_dropout
-        self.title = nn.Embedding(s.title_buckets, s.title_dim, padding_idx=0)
-        self.group = nn.Embedding(sizes["group"], 32)
-        self.brand = nn.Embedding(sizes["brand"], 48)
+        # Sparse: a step touches only the few words it saw, not the whole table.
+        self.title = nn.Embedding(s.title_buckets, s.title_dim, padding_idx=0, sparse=True)
+        self.group = nn.Embedding(sizes["group"], 32, sparse=True)
+        self.brand = nn.Embedding(sizes["brand"], 48, sparse=True)
         self.category = nn.Embedding(sizes["category"], 16)
         self.subcategory = nn.Embedding(sizes["subcategory"], 32)
         self.condition = nn.Embedding(sizes["condition"], 8)
@@ -193,6 +194,7 @@ def train_two_tower(
     settings: TwoTowerSettings,
     device: torch.device,
     on_epoch: Callable[[int, TwoTower, dict[str, float]], None] | None = None,
+    between_steps: Callable[[], None] | None = None,
 ) -> TwoTower:
     """Learn to pick the listing a shopper met next out of thousands of others.
 
@@ -211,18 +213,23 @@ def train_two_tower(
     log_chance = torch.from_numpy(np.log(chance).astype(np.float32)).to(device)
     pool = torch.from_numpy(known_items.astype(np.int64)).to(device)
 
-    target = torch.from_numpy(examples.target).long()
-    history = torch.from_numpy(examples.items).long()
-    strengths = torch.from_numpy(examples.strengths)
-    ages = torch.from_numpy(examples.ages)
+    # Everything lives on the device, so the processor has almost nothing to do while training.
+    target = torch.from_numpy(examples.target).to(device)
+    history = torch.from_numpy(examples.items).to(device)
+    strengths = torch.from_numpy(examples.strengths).to(device)
+    ages = torch.from_numpy(examples.ages).to(device)
     weights = torch.from_numpy(
         np.where(examples.strong, 1.0, settings.view_weight).astype(np.float32)
-    )
+    ).to(device)
 
-    decay, plain = [], []
+    sparse, decay, plain = [], [], []
+    for module in (model.listing.title, model.listing.group, model.listing.brand):
+        sparse.append(module.weight)
     for name, parameter in model.named_parameters():
+        if any(parameter is table for table in sparse):
+            continue
         (plain if parameter.ndim < 2 or "norm" in name else decay).append(parameter)
-    optimiser = torch.optim.AdamW(
+    dense_optimiser = torch.optim.AdamW(
         [
             {"params": decay, "weight_decay": settings.weight_decay},
             {"params": plain, "weight_decay": 0.0},
@@ -230,32 +237,32 @@ def train_two_tower(
         lr=settings.learning_rate,
         fused=device.type == "cuda",
     )
+    optimisers = [dense_optimiser, torch.optim.SparseAdam(sparse, lr=settings.learning_rate)]
     per_epoch = min(settings.max_examples or len(usable), len(usable))
     steps_per_epoch = max(1, per_epoch // settings.batch_size)
     total = steps_per_epoch * settings.epochs
     warmup = max(1, min(500, total // 10))
-    schedule = torch.optim.lr_scheduler.LambdaLR(
-        optimiser,
-        lambda step: (
-            min(1.0, (step + 1) / warmup) * (0.5 + 0.5 * math.cos(math.pi * min(1.0, step / total)))
-            + 0.01
-        ),
-    )
+
+    def pace(step: int) -> float:
+        """Warm up, then ease down to almost nothing."""
+        ramp = min(1.0, (step + 1) / warmup)
+        return ramp * (0.5 + 0.5 * math.cos(math.pi * min(1.0, step / total))) + 0.01
+
+    schedules = [torch.optim.lr_scheduler.LambdaLR(o, pace) for o in optimisers]
     use_amp = device.type == "cuda"
     for epoch in range(settings.epochs):
         model.train()
         started, running = time.time(), torch.zeros((), device=device)
-        order = rng.permutation(usable)[:per_epoch]
+        order = torch.from_numpy(rng.permutation(usable)[:per_epoch]).to(device)
         for step in range(steps_per_epoch):
             rows = order[step * settings.batch_size : (step + 1) * settings.batch_size]
             if len(rows) < 2:
                 break
-            index = torch.from_numpy(rows)
-            goal = target[index].to(device, non_blocking=True)
-            past = history[index].to(device, non_blocking=True)
-            strong = strengths[index].to(device, non_blocking=True).long()
-            age = log_ages(ages[index].to(device, non_blocking=True))
-            weight = weights[index].to(device, non_blocking=True)
+            goal = target[rows].long()
+            past = history[rows].long()
+            strong = strengths[rows].long()
+            age = log_ages(ages[rows])
+            weight = weights[rows]
             extra = pool[torch.randint(len(pool), (settings.extra_negatives,), device=device)]
 
             used = past >= 0
@@ -283,12 +290,16 @@ def train_two_tower(
                 logits, torch.arange(len(goal), device=device), reduction="none"
             )
             loss = (losses * weight).sum() / weight.sum()
-            optimiser.zero_grad(set_to_none=True)
+            for optimiser in optimisers:
+                optimiser.zero_grad(set_to_none=True)
             loss.backward()
-            nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimiser.step()
-            schedule.step()
+            nn.utils.clip_grad_norm_(decay + plain, 1.0)
+            for optimiser, schedule in zip(optimisers, schedules, strict=True):
+                optimiser.step()
+                schedule.step()
             running += loss.detach()
+            if between_steps:
+                between_steps()
         facts = {"loss": float(running / steps_per_epoch), "seconds": time.time() - started}
         if on_epoch:
             on_epoch(epoch, model, facts)

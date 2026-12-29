@@ -1,0 +1,42 @@
+package dev.curio.engine.release;
+
+import java.util.List;
+import java.util.Map;
+
+/** The description at the heart of a release. Written by the Python side, read here. */
+public record Manifest(
+        int format,
+        String version,
+        String title,
+        String createdAt,
+        String snapshot,
+        int items,
+        int dim,
+        int historyLength,
+        Models models,
+        Serving serving,
+        List<String> features,
+        Map<String, FileEntry> files,
+        Map<String, Object> scores,
+        Map<String, Object> source) {
+
+    /** The only layout this engine understands. */
+    public static final int FORMAT = 1;
+
+    public record Models(boolean collaborative, boolean twoTower, boolean ranker) {}
+
+    public record FileEntry(String sha256, long bytes) {}
+
+    /** How candidates are gathered and spread out. Tuned offline, so it travels with the models. */
+    public record Serving(
+            int matchCandidates,
+            int groupCandidates,
+            int popularCandidates,
+            int listLength,
+            int maxPerGroup,
+            int maxPerBrand,
+            float recencyDecay,
+            float popularityWeight,
+            float[] actionWeights,
+            float similarThreshold) {}
+}

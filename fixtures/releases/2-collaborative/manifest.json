@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "version": "2-collaborative",
+  "title": "Collaborative filtering",
+  "createdAt": "2026-12-29T06:57:58+00:00",
+  "snapshot": "2023-05-27",
+  "items": 1217,
+  "dim": 32,
+  "historyLength": 20,
+  "models": {
+    "collaborative": true,
+    "twoTower": false,
+    "ranker": false
+  },
+  "serving": {
+    "matchCandidates": 200,
+    "groupCandidates": 100,
+    "popularCandidates": 50,
+    "listLength": 48,
+    "maxPerGroup": 6,
+    "maxPerBrand": 12,
+    "recencyDecay": 0.85,
+    "popularityWeight": 0.02,
+    "actionWeights": [
+      0.0,
+      1.0,
+      3.0,
+      4.0,
+      5.0,
+      5.0,
+      5.0
+    ],
+    "similarThreshold": 0.988
+  },
+  "features": [],
+  "files": {
+    "brand.npy": {
+      "sha256": "be9d3ff05f3846b6fed08ca23f42f835596f8ce3f72eb95cf1ab4696d19de502",
+      "bytes": 4996
+    },
+    "category.npy": {
+      "sha256": "7e55d07a76aaf8f42fb129f112d1306da5262bc572c2d3b4794bac7ec5c170a3",
+      "bytes": 4996
+    },
+    "condition.npy": {
+      "sha256": "089a2dbef8ba38d707b1582102a542f37d88760b60460665629a5e824511e54c",
+      "bytes": 4996
+    },
+    "examples.json": {
+      "sha256": "8b1aaee2216f6b628e7910d5e65bf3adf8f683471544a46708bec3669c6f7fc3",
+      "bytes": 23392
+    },
+    "freshness.npy": {
+      "sha256": "0b9e46fef928952ea6a075e3cee58a3a6081e57e7cbb3f8cc1893c894eefe0aa",
+      "bytes": 4996
+    },
+    "group.npy": {
+      "sha256": "6d64a2702461027482a014dc03891fc9dc402b762f5d42ba8db8edf8f1fab3f8",
+      "bytes": 4996
+    },
+    "ids.npy": {
+      "sha256": "63dd4061cd1652966648364114084cd55bb4f727459449e3b3f09498ef478b93",
+      "bytes": 9864
+    },
+    "log_price.npy": {
+      "sha256": "ade6babdca3825644430d2ed50702c5a98efc0702a4e96af263c4aeed0a0e838",
+      "bytes": 4996
+    },
+    "popularity.npy": {
+      "sha256": "7f464b2d9b512bf30cae6f8e1bd198365bb83a95a9c5acb814cab0979cb59ad4",
+      "bytes": 4996
+    },
+    "related_index.npy": {
+      "sha256": "43dc445a755fd6ebcd543ef688a57b2e9fee9a47ca80846833bb87c4c177c461",
+      "bytes": 3376
+    },
+    "related_pointer.npy": {
+      "sha256": "71a58f2b8f87d7f1d07a477eddc199d50d0f47aa6351dc91867f8c573e2e1e28",
+      "bytes": 376
+    },
+    "related_score.npy": {
+      "sha256": "80077a75f5d06f7eb72b7c1969e606b1ebc4cffca449e123e19842ef6b64fceb",
+      "bytes": 3376
+    },
+    "subcategory.npy": {
+      "sha256": "81e16758cf5202af09c439093c79e8c9aba3ea6d4e01f68c29b94a071510cf5f",
+      "bytes": 4996
+    }
+  },
+  "scores": {},
+  "source": {
+    "data": "made up"
+  }
+}

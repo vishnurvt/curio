@@ -6,6 +6,8 @@
 *.duckdb
 *.duckdb.wal
 *.onnx
+# Small made-up releases for tests and the out-of-the-box demo
+!/fixtures/**
 
 # Python
 .venv/

@@ -34,7 +34,7 @@ class ServingSettings:
     match_candidates: int = 200
     group_candidates: int = 100
     popular_candidates: int = 50
-    list_length: int = 24
+    list_length: int = 48
     max_per_group: int = 2
     max_per_brand: int = 4
 
@@ -166,18 +166,45 @@ class Candidates:
         return self.place >= 0
 
 
+@dataclass
+class Sources:
+    """What each source suggests, best first, -1 where empty. Also every listing's full scores."""
+
+    by_match: Tensor
+    by_group: Tensor
+    by_popular: Tensor
+    scores: dict[str, Tensor]
+
+
+@torch.no_grad()
+def ask_sources(
+    catalogue: Catalogue, batch: Batch, visitor: Tensor | None, settings: ServingSettings
+) -> Sources:
+    """Ask all three sources. Without a visitor vector, the two-tower source stays empty."""
+    order, plain = catalogue.group_match_scores(batch)
+    popular = catalogue.popular_in_category_scores(batch)
+    scores = {"group": order, "group_plain": plain, "popular_in_category": popular}
+    if visitor is None:
+        by_match = torch.full((len(order), 0), -1, device=catalogue.device)
+    else:
+        scores["match"] = catalogue.match_scores(visitor)
+        hidden = catalogue.hide_seen(scores["match"], batch)
+        by_match = _top(hidden, settings.match_candidates, -torch.inf)[1]
+    return Sources(
+        by_match=by_match,
+        by_group=_top(catalogue.hide_seen(order, batch), settings.group_candidates, 0.0)[1],
+        by_popular=_top(catalogue.hide_seen(popular, batch), settings.popular_candidates, 0.0)[1],
+        scores=scores,
+    )
+
+
 @torch.no_grad()
 def gather(
     catalogue: Catalogue, batch: Batch, visitor: Tensor, settings: ServingSettings
 ) -> tuple[Candidates, dict[str, Tensor]]:
     """Candidates from all three sources with repeats removed, plus each source's full scores."""
-    match = catalogue.match_scores(visitor)
-    order, plain = catalogue.group_match_scores(batch)
-    popular = catalogue.popular_in_category_scores(batch)
-    by_match = _top(catalogue.hide_seen(match, batch), settings.match_candidates, -torch.inf)[1]
-    by_group = _top(catalogue.hide_seen(order, batch), settings.group_candidates, 0.0)[1]
-    by_popular = _top(catalogue.hide_seen(popular, batch), settings.popular_candidates, 0.0)[1]
-    place = torch.cat([by_match, by_group, by_popular], dim=1)
+    found = ask_sources(catalogue, batch, visitor, settings)
+    place = torch.cat([found.by_match, found.by_group, found.by_popular], dim=1)
 
     # Keep the first copy of each listing.
     ordered, where = torch.sort(place, dim=1, stable=True)
@@ -187,8 +214,8 @@ def gather(
     place = place.masked_fill(repeated, -1)
 
     safe = place.clamp(min=0)
-    candidates = Candidates(place, match.gather(1, safe), plain.gather(1, safe))
-    return candidates, {"match": match, "group": order, "popular_in_category": popular}
+    match, plain = found.scores["match"], found.scores["group_plain"]
+    return Candidates(place, match.gather(1, safe), plain.gather(1, safe)), found.scores
 
 
 @torch.no_grad()

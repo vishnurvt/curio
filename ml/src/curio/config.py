@@ -34,6 +34,8 @@ class Paths:
     models: Path = field(init=False)
     releases: Path = field(init=False)
     results: Path = field(init=False)
+    warehouse: Path = field(init=False)
+    tracking: Path = field(init=False)
 
     def __post_init__(self) -> None:
         base = self.root / "data" / self.name
@@ -42,4 +44,6 @@ class Paths:
         object.__setattr__(self, "prepared", base / "prepared")
         object.__setattr__(self, "models", base / "models")
         object.__setattr__(self, "releases", self.root / "releases")
+        object.__setattr__(self, "warehouse", base / "prepared" / "curio.duckdb")
+        object.__setattr__(self, "tracking", base / "mlflow.db")
         object.__setattr__(self, "results", self.root / "docs" / "results")

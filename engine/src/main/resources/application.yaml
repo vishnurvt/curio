@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: curio-engine
+  datasource:
+    url: ${CURIO_DB_URL:jdbc:postgresql://localhost:5433/curio}
+    username: ${CURIO_DB_USER:curio}
+    password: ${CURIO_DB_PASSWORD:curio}
+    hikari:
+      maximum-pool-size: 16
+      # Fail quickly when the database is gone. Recommendations don't wait for it.
+      connection-timeout: 500
+      validation-timeout: 400
+      data-source-properties:
+        connectTimeout: 2
+        # A little more than the statement limit: this one is for a database that stopped answering.
+        socketTimeout: 3
+        options: -c statement_timeout=2000
+  mvc:
+    problemdetails:
+      enabled: true
+  threads:
+    virtual:
+      enabled: false
+
+server:
+  port: ${CURIO_PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: never
+  tomcat:
+    threads:
+      max: 128
+      min-spare: 16
+
+# Health, metrics and release switching live on their own port. Don't publish it.
+management:
+  server:
+    port: ${CURIO_MANAGEMENT_PORT:8081}
+    address: ${CURIO_MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,releases,faults,sold
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: engine
+  metrics:
+    distribution:
+      percentiles-histogram:
+        curio.recommend: true
+        http.server.requests: true
+      minimum-expected-value:
+        curio.recommend: 500us
+        http.server.requests: 500us
+      maximum-expected-value:
+        curio.recommend: 1s
+        http.server.requests: 5s
+
+curio:
+  releases:
+    folder: ${CURIO_RELEASES:../releases}
+    state-file: ${CURIO_STATE_FILE:../data/engine/live-release.json}
+  serving:
+    faults-enabled: ${CURIO_FAULTS_ENABLED:false}
+  visitors: {}
+
+logging:
+  level:
+    ai.onnxruntime: warn
