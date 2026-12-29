@@ -188,7 +188,8 @@ def page(facts: dict, drills: list[dict]) -> str:
         f"**Hardware:** {facts['processor']}, {facts['cores']} threads. The engine, the database and "
         "the load generator all share this one laptop, so these are not datacentre numbers.",
         "",
-        "**The mix:** 80% recommendations, 15% views and likes, 5% browsing, from 2,000 visitors. "
+        "**The mix:** 80% recommendations, 15% views and likes, 5% searches, from 2,000 visitors. "
+        "Each recommendation is what the shop asks for: nine listings and how they were found. "
         "Requests arrive at a fixed rate whether or not earlier ones have finished, so a slow "
         "engine can't hide by slowing the test down.",
         "",
@@ -213,14 +214,14 @@ def page(facts: dict, drills: list[dict]) -> str:
         "",
         "## Other requests",
         "",
-        "| Drill | Events: median | Events: 99% | Events refused | Browsing: 99% |",
+        "| Drill | Events: median | Events: 99% | Events refused | Searches: 99% |",
         "|---|---:|---:|---:|---:|",
     ]
     for d in drills:
         lines.append(
             f"| {d['name']} | {d['events']['med']:.1f} | {d['events']['p(99)']:.1f} | "
             f"{d['failedEvents']} of about {round(facts['rate'] * SECONDS * 0.15):,} | "
-            f"{d['browsing']['p(99)']:.1f} |"
+            f"{d['searches']['p(99)']:.1f} |"
         )
     lines += [
         "",
