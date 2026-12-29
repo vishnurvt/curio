@@ -1,6 +1,6 @@
 """A shopper's recent activity, in the exact form the models and the Java engine both use.
 
-The rules are simple on purpose, because they exist twice (here and in VisitorHistory.java):
+The rules are simple on purpose, because they exist twice (here and in VisitorMemory.java):
 
 * one entry per listing, holding the strongest action so far and the time of the latest action
 * most recently touched first

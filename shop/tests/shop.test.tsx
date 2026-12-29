@@ -186,6 +186,20 @@ it("shows a plain page when something unexpected breaks", async () => {
 describe("browsing", () => {
   const browse = () => screen.getByRole("region", { name: "Browse" });
 
+  it("carries on where the popular listings end, without repeating them", async () => {
+    let level: Picks["level"] = "popular";
+    fakeEngine({
+      "GET /v1/recommendations": () => picks(level === "popular" ? [1, 2] : [7], { level }),
+      "GET /v1/items": () => ({ items: [listing(1), listing(2), listing(3), listing(4)] }),
+    });
+    open();
+    await waitFor(() => expect(names(browse())).toEqual(["Item 3", "Item 4"]));
+    level = "ranked";
+    await userEvent.click(screen.getByRole("button", { name: "Like Item 1" }));
+    await screen.findByRole("heading", { name: "Picked for you" });
+    expect(names(browse())).toEqual(["Item 3", "Item 4"]);
+  });
+
   it("adds pages and keeps them when coming back", async () => {
     const engine = fakeEngine({
       "GET /v1/items": (call) =>

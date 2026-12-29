@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import type { Category, Sort } from "../lib/api";
+import type { Category, Listing, Sort } from "../lib/api";
 import { number } from "../lib/format";
 import { useShopper } from "../lib/shopper";
 import { useListings } from "../lib/useListings";
@@ -12,14 +12,23 @@ const SORTS: Record<Sort, string> = {
   price_high: "Highest price",
 };
 
-export function Browse() {
+interface Props {
+  /** Listings to leave out of the unfiltered list, or null while that isn't known yet. */
+  shownAbove: readonly Listing[] | null;
+}
+
+export function Browse({ shownAbove }: Props) {
   const { api } = useShopper();
   const [search, setSearch] = useSearchParams();
   const category = search.get("category") ?? undefined;
   const wanted = search.get("sort") ?? "popular";
   const sort: Sort = wanted in SORTS ? (wanted as Sort) : "popular";
   const [categories, setCategories] = useState<Category[]>([]);
-  const list = useListings(api, category, sort);
+  const loaded = useListings(api, category, sort);
+  const overlaps = !category && sort === "popular";
+  const list =
+    overlaps && !shownAbove ? { ...loaded, status: "loading" as const, items: undefined } : loaded;
+  const above = new Set(overlaps ? shownAbove?.map((item) => item.id) : []);
 
   useEffect(() => {
     const mine = new AbortController();
@@ -79,9 +88,11 @@ export function Browse() {
       </header>
 
       <ul className="grid" aria-busy={list.status === "loading"}>
-        {list.items?.map((item) => (
-          <Card key={item.id} listing={item} />
-        ))}
+        {list.items
+          ?.filter((item) => !above.has(item.id))
+          .map((item) => (
+            <Card key={item.id} listing={item} />
+          ))}
         {list.status === "loading" && <CardSkeletons count={12} />}
       </ul>
 

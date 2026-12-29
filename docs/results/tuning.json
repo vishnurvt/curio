@@ -1,13 +1,4 @@
 {
-  "ranker": {
-    "base": {
-      "group": 0.0328,
-      "match": 0.20978,
-      "ranked": 0.2463,
-      "served": 0.19274,
-      "match_recall@200": 0.56716,
-      "ranked_ndcg@10": 0.14666,
-      "minutes": 6.5
-    }
-  }
+  "ranker": {},
+  "towers": {}
 }

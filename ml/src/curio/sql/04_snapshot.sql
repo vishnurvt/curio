@@ -29,9 +29,9 @@ WHERE k.last_seen >= getvariable('cutoff')::TIMESTAMP - to_days(getvariable('act
   AND k.shoppers >= getvariable('min_shoppers')::INTEGER
   AND (l.sold_at IS NULL OR l.sold_at >= getvariable('cutoff')::TIMESTAMP)
   AND l.price > 0
-  -- Listings held for one named person, and adult items, don't belong in recommendations.
+  -- Listings held for one named person, adult or racist items don't belong in recommendations.
   AND NOT regexp_matches(lower(l.name),
       '\b(on hold|hold for|holding for|hold|reserved?( for)?|custom (order |listing )?for|private listing|do not buy|don.?t buy|not for sale)\b')
-  AND NOT regexp_matches(lower(l.name),
-      '\b(nudes?|nudity|naked|sexy|sex|erotic\w*|porn\w*|hentai|nsfw|ecchi|r18|18\+|adults? only|lewd|uncensored|playboy|lingerie|panty|panties|boobs?|breasts?|bondage|fetish|topless|xxx)\b')
+  AND NOT regexp_matches(replace(lower(l.name), 'bikini bottom', ''),
+      '\b(nudes?|nudity|naked|sexy|sex|erotic\w*|porn\w*|hentai|nsfw|ecchi|r18|18\+|adults? only|lewd|uncensored|playboy|lingerie|panty|panties|boobs?|breasts?|bondage|fetish|topless|xxx|bikini|swimsuit|waifus?|bunny (girl|ver)|body pillows?|dakimakura|cast ?-?off|oppai|succubus|nazi|sambo|mammy|blackamoor)\b')
 ORDER BY k.item_row;

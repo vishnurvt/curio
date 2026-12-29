@@ -1,8 +1,11 @@
-"""Let a hot graphics card rest between training steps.
+"""Keep a graphics card just below the heat where it slows itself down.
 
-Small machines heat up within a minute or two of training and then slow themselves down to a
-fraction of their speed. Working in bursts with short rests finishes much sooner. This changes only
-when steps run, never what they compute.
+A thin laptop reaches its limit within a minute of training and then drops to a fraction of its
+speed. A short pause after every step, long enough to hold the temperature steady, is much faster
+than running flat out. On the laptop this was built on, training went from about 4.5 steps a second
+to between 8 and 9, and the target made little difference anywhere from 85 to 87 degrees.
+
+This changes only when steps run, never what they compute.
 """
 
 from __future__ import annotations
@@ -10,6 +13,8 @@ from __future__ import annotations
 import subprocess
 import time
 from collections.abc import Callable
+
+import torch
 
 
 def gpu_temperature() -> int | None:
@@ -24,35 +29,45 @@ def gpu_temperature() -> int | None:
         return None
 
 
+def _finish_queued_work() -> None:
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+
+
 class Cooler:
-    """Call it between steps. Every few steps it checks the heat and waits if needed."""
+    """Call it between steps. It pauses each time, and adjusts the pause to hold `target`."""
 
     def __init__(
         self,
-        rest_above: int = 88,
-        resume_at: int = 83,
-        every: int = 25,
-        longest_rest: float = 20.0,
+        target: int = 86,
+        pause: float = 0.05,
+        longest: float = 1.0,
+        check_every: float = 3.0,
         read: Callable[[], int | None] = gpu_temperature,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+        finish: Callable[[], None] = _finish_queued_work,
     ) -> None:
-        if resume_at >= rest_above:
-            raise ValueError("resume_at must be below rest_above")
-        self.rest_above, self.resume_at, self.every = rest_above, resume_at, every
-        self.longest_rest, self.read, self.sleep = longest_rest, read, sleep
-        self.steps = 0
-        self.rested = 0.0
+        self.target, self.pause, self.longest = target, pause, longest
+        self.check_every, self.read, self.sleep = check_every, read, sleep
+        self.clock, self.finish = clock, finish
+        self.checked = clock()
 
     def __call__(self) -> None:
-        self.steps += 1
-        if self.steps % self.every:
-            return
-        heat = self.read()
-        if heat is None or heat < self.rest_above:
-            return
-        waited = 0.0
-        while heat is not None and heat > self.resume_at and waited < self.longest_rest:
-            self.sleep(2.0)
-            waited += 2.0
-            heat = self.read()
-        self.rested += waited
+        now = self.clock()
+        if now - self.checked >= self.check_every:
+            self.checked = now
+            self._adjust(self.read())
+        if self.pause > 0:
+            # The card works through a queue, so it only rests once that is empty.
+            self.finish()
+            self.sleep(self.pause)
+
+    def _adjust(self, heat: int | None) -> None:
+        if heat is None:
+            self.pause = 0.0  # no card to look after
+        elif self.pause > 0 or heat > self.target:
+            # Small corrections: the temperature lags behind, so big ones overshoot.
+            change = 1 + 0.06 * max(-5, min(5, heat - self.target))
+            wanted = max(self.pause, 0.01) * change
+            self.pause = min(self.longest, wanted) if wanted >= 0.01 else 0.0

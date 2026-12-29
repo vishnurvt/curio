@@ -1,0 +1,94 @@
+# How Curio works
+
+This page follows a click through the system, then covers how models get there, what happens when things break, and why it is built this way.
+
+## The parts
+
+| Part | Job | Built with |
+|---|---|---|
+| [`ml/`](../ml) | Turns raw activity into models, scores them and packages releases | Python, DuckDB, PyTorch, MLflow |
+| [`engine/`](../engine) | Records events and answers "what next?" | Java, Spring Boot, ONNX Runtime, PostgreSQL |
+| [`shop/`](../shop) | A small secondhand shop that shows the engine at work | React, TypeScript |
+| [`ops/`](../ops) | Metrics, a dashboard and load tests | Prometheus, Grafana, k6 |
+
+Python and Java never call each other. A **release folder** is the only thing that passes between them.
+
+## A click, start to finish
+
+1. The shop sends `POST /v1/events` with a visitor id, a listing and an action. The shop picks the event id, so sending the same event twice does nothing.
+2. The engine saves the event to PostgreSQL, then updates its in-memory copy of that visitor, and only then replies.
+3. The shop asks for `GET /v1/recommendations`. The visitor's history comes from memory, so this step doesn't touch the database.
+
+Because step 2 finishes before the reply goes out, **the next request always includes a confirmed click**. A separate lock for each visitor keeps their saves in order without making visitors wait for each other.
+
+## Working out a list
+
+```mermaid
+flowchart LR
+  H[Last 20 listings] --> V[Visitor model]
+  V --> S[Compare with every listing]
+  H --> G[Related product groups]
+  H --> P[Popular in the same categories]
+  S -->|200| C[Candidates]
+  G -->|100| C
+  P -->|50| C
+  C --> R[Ranker] --> D[Variety rule] --> L[Picks with reasons]
+```
+
+- **Visitor model.** Half of the two-tower model. It turns the last 20 listings, how keen the visitor was on each and how long ago they were into one vector. Listing vectors were computed ahead of time in Python.
+- **Comparing with every listing.** This is an exact search over the whole catalogue, not an approximate index. With the processor's vector instructions it takes a few milliseconds for 177,000 listings, so an index would add complexity and lose accuracy to save very little. It would need another look at a few million listings.
+- **Related product groups.** Collaborative filtering on brand plus category, because most single listings are seen by one or two people.
+- **Ranker.** A small network that scores every candidate on 15 inputs, such as similarity, popularity, price gap and shared brands.
+- **Variety rule.** Limits how many picks can share a product group or brand. It costs some measured accuracy, which the results page shows, and avoids a page of near-identical cards.
+- **Reasons.** "Because you looked at…" names the listing in the history that is most similar to the pick, and only when that similarity is unusually high. Otherwise the pick gets a plainer reason.
+
+## When something breaks
+
+Each level needs less than the one above it. The engine starts at the top and steps down only as far as it has to.
+
+| Level | Needs | Used when |
+|---|---|---|
+| Ranked | Both models | Everything works |
+| Matched | Visitor model only | The ranker fails or runs out of time |
+| Related | No model | The visitor model fails |
+| Popular | Nothing but memory | No history yet, too busy, or no usable release |
+
+- **Time limits.** The visitor step gets 40 ms and the ranker 25 ms. A step that runs out of time is told to stop, and the request moves on without it.
+- **Pausing a failing step.** If at least half of recent calls fail, the engine stops trying that step for two seconds, then lets a single call through to see whether it has recovered.
+- **A cap on work.** At most 48 requests use the models at once. Any more get popular listings straight away instead of joining a queue.
+- **Database down.** Visitors already in memory keep their recommendations. New events get a clear `503`, because accepting an event that wasn't saved would be a lie. The shop tells the visitor.
+
+Every row has a test that causes the failure on purpose. The same switches work in a running engine when `CURIO_FAULTS_ENABLED=true`, which is handy for a demo.
+
+## Releases
+
+One training run produces four releases, one for each step up from "most popular". Each folder holds listing vectors, related groups, popularity, the models as ONNX files, a manifest with a fingerprint of every file, and **worked examples**: 24 invented histories with the exact lists Python got for them.
+
+Before a release goes live, the engine:
+
+1. checks every file against its fingerprint,
+2. checks that sizes and shapes fit together,
+3. answers the worked examples and compares its lists with Python's.
+
+If anything differs, the switch is refused and the current release keeps serving. This is how the Java and Python versions of the same calculation stay the same.
+
+**Switching** loads the new release next to the old one, then swaps a single reference. Each request holds a lease on the release it started with, and the old models are freed when the last lease ends. No request sees a half-loaded release, and none is dropped.
+
+**Rolling back** is the same thing in reverse: `curio releases previous`.
+
+## Decisions worth explaining
+
+**Java for serving, Python for training.** Each does what it is good at. The cost is that a few calculations exist twice, and the worked examples cover that risk.
+
+**Listing vectors use no listing id.** They come from the title, brand, category, condition and price. Six in ten listings are only ever seen by one shopper in the data, so an id would teach the model very little, and a brand-new listing would have no vector at all.
+
+**PostgreSQL holds events, memory holds visitors.** One engine on one machine doesn't need a separate cache. Running several engines would need visitors pinned to an engine, or shared storage for their history.
+
+**Popular first, then swap in picks.** The shop always has something to show, and it says where the picks came from and when they are simpler than usual.
+
+## What it doesn't do
+
+- It runs as a single engine. If that process stops, recommendations stop until it restarts.
+- Models are trained by hand, not on a schedule. New listings need a new release.
+- There are no accounts. A visitor is a random id kept in the browser, and "Clear trail" deletes everything stored under it.
+- There is no login on the engine. Docker publishes it to this machine only, and the admin port must never be public.

@@ -16,6 +16,10 @@ test("looking at something changes what is picked", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Popular right now" })).toBeVisible();
   const before = await cards(page).allTextContents();
   const name = before[2] ?? "";
+  const browse = page.getByRole("region", { name: "Browse" }).getByRole("heading", { level: 3 });
+  await expect(browse.first()).toBeVisible();
+  const below = await browse.allTextContents();
+  expect(below.slice(0, 8)).not.toEqual(before);
 
   await cards(page).nth(2).getByRole("link").click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();

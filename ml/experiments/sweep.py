@@ -82,9 +82,15 @@ def main() -> None:
         started = time.time()
         if args.part == "towers":
             settings = replace(base, two_tower=replace(base.two_tower, **TOWERS[name]))
-            model = train_tower(world, TUNING, settings, device)
-            paths.models.mkdir(parents=True, exist_ok=True)
-            torch.save(model.state_dict(), paths.models / f"tower-{name.replace(' ', '-')}.pt")
+            saved = paths.models / f"tower-{name.replace(' ', '-')}.pt"
+            if saved.exists():
+                model = TwoTower(world.listings.sizes, settings.two_tower).to(device)
+                model.load_state_dict(torch.load(saved))
+                model.eval()
+            else:
+                model = train_tower(world, TUNING, settings, device)
+                paths.models.mkdir(parents=True, exist_ok=True)
+                torch.save(model.state_dict(), saved)
         else:
             part, change = RANKER[name]
             settings = replace(base, **{part: replace(getattr(base, part), **change)})

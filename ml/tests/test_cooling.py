@@ -3,45 +3,73 @@ import pytest
 from curio.cooling import Cooler
 
 
-def cooler(readings, **kwargs):
+class Card:
+    """Heats up while it works and cools down while it rests."""
+
+    def __init__(self, working: float = 1.0, resting: float = 1.2) -> None:
+        self.now, self.heat, self.rested = 0.0, 70.0, 0.0
+        self.working, self.resting = working, resting
+
+    def work(self, seconds: float) -> None:
+        self.now += seconds
+        self.heat += self.working * seconds
+
+    def rest(self, seconds: float) -> None:
+        self.now += seconds
+        self.rested += seconds
+        self.heat = max(60.0, self.heat - self.resting * seconds)
+
+    def cooler(self, **settings) -> Cooler:
+        return Cooler(
+            read=lambda: round(self.heat),
+            sleep=self.rest,
+            clock=lambda: self.now,
+            finish=lambda: None,
+            **settings,
+        )
+
+
+def test_holds_the_temperature_near_the_target():
+    card = Card()
+    cool = card.cooler(target=86)
+    seen = []
+    for _ in range(6000):
+        card.work(0.04)
+        cool()
+        seen.append(card.heat)
+    settled = seen[3000:]
+    assert max(settled) < 94
+    assert 82 < sum(settled) / len(settled) < 89
+
+
+def test_stops_pausing_when_the_card_stays_cool():
+    card = Card(working=0.02)
+    cool = card.cooler()
+    for _ in range(6000):
+        card.work(0.04)
+        cool()
+    assert cool.pause == 0
+
+
+def test_never_pauses_longer_than_the_limit():
+    card = Card(working=50, resting=0)
+    cool = card.cooler(longest=0.2)
+    for _ in range(500):
+        card.work(0.5)
+        cool()
+    assert cool.pause == pytest.approx(0.2)
+
+
+def test_gives_up_when_the_heat_is_unknown():
     slept = []
-    values = iter(readings)
-    return Cooler(every=1, read=lambda: next(values), sleep=slept.append, **kwargs), slept
-
-
-def test_does_not_wait_while_cool():
-    step, slept = cooler([60, 84])
-    step(), step()
+    times = iter(range(100))
+    cool = Cooler(
+        read=lambda: None,
+        sleep=slept.append,
+        clock=lambda: float(next(times)),
+        finish=lambda: None,
+        check_every=0,
+    )
+    for _ in range(5):
+        cool()
     assert slept == []
-
-
-def test_rests_until_cool_enough():
-    step, slept = cooler([90, 87, 84, 83])
-    step()
-    assert len(slept) == 3
-    assert step.rested == 6.0
-
-
-def test_never_waits_forever():
-    step, slept = cooler([95] * 100, longest_rest=10)
-    step()
-    assert len(slept) == 5
-
-
-def test_carries_on_when_the_heat_is_unknown():
-    step, slept = cooler([None])
-    step()
-    assert slept == []
-
-
-def test_only_checks_every_few_steps():
-    checks = []
-    step = Cooler(every=5, read=lambda: checks.append(1) or 50)
-    for _ in range(11):
-        step()
-    assert len(checks) == 2
-
-
-def test_rejects_settings_that_can_never_resume():
-    with pytest.raises(ValueError, match="below"):
-        Cooler(rest_above=70, resume_at=70)

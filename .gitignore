@@ -1,4 +1,4 @@
-# Data and trained models never go in the repo (see docs/DATA.md for the licence)
+# Data and trained models never go in the repo (see docs/data.md for the licence)
 /data/
 /releases/
 /mlruns/

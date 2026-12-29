@@ -86,7 +86,20 @@
         "defaults": {
           "unit": "s",
           "min": 0,
-          "custom": {}
+          "custom": {},
+          "noValue": "No requests",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "No requests",
+                  "index": 0
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -133,7 +146,20 @@
           "unit": "short",
           "min": 0,
           "custom": {},
-          "decimals": 0
+          "decimals": 0,
+          "noValue": "No requests",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "No requests",
+                  "index": 0
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
@@ -179,7 +205,20 @@
         "defaults": {
           "unit": "percentunit",
           "min": 0,
-          "custom": {}
+          "custom": {},
+          "noValue": "No requests",
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "No requests",
+                  "index": 0
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },

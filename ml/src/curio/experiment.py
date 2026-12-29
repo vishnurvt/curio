@@ -152,8 +152,7 @@ def make_lookup(
 
 
 def _cooler(device: torch.device) -> Callable[[], None]:
-    """Scoring works in fewer, heavier steps than training, so it checks more often."""
-    return Cooler(every=2) if device.type == "cuda" else lambda: None
+    return Cooler() if device.type == "cuda" else lambda: None
 
 
 def _chunks(n: int, size: int) -> list[np.ndarray]:

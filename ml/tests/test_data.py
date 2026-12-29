@@ -88,20 +88,17 @@ def test_snapshot_ignores_everything_after_the_cutoff(con):
 def test_snapshot_drops_sold_and_reserved_listings(con):
     con.execute("BEGIN")
     build_snapshot(con, "2023-05-27", 7, 2, 7)
-    rows = [r[0] for r in con.execute("SELECT item_row FROM snapshot_items LIMIT 3").fetchall()]
+    rows = [r[0] for r in con.execute("SELECT item_row FROM snapshot_items LIMIT 7").fetchall()]
     con.execute("UPDATE listings SET sold_at = '2023-05-26' WHERE item_row = ?", [rows[0]])
-    con.execute(
-        "UPDATE listings SET name = 'Teapot, reserved for Sam' WHERE item_row = ?", [rows[1]]
-    )
-    con.execute(
-        "UPDATE listings SET name = 'Card holder, custom paint' WHERE item_row = ?", [rows[2]]
-    )
+    dropped = ["Teapot, reserved for Sam", "Beach swimsuit figure", "Statue (Cast-Off)"]
+    kept = ["Card holder, custom paint", "SpongeBob Bikini Bottom playset", "Bunny plush"]
+    for row, name in zip(rows[1:], dropped + kept, strict=True):
+        con.execute("UPDATE listings SET name = ? WHERE item_row = ?", [name, row])
     build_snapshot(con, "2023-05-27", 7, 2, 7)
     left = {r[0] for r in con.execute("SELECT item_row FROM snapshot_items").fetchall()}
     con.execute("ROLLBACK")
-    assert rows[0] not in left
-    assert rows[1] not in left
-    assert rows[2] in left
+    assert left.isdisjoint(rows[:4])
+    assert left.issuperset(rows[4:])
 
 
 def test_report_covers_the_slice(con, tmp_path):
