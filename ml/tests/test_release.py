@@ -79,7 +79,7 @@ def test_worked_examples_are_complete(built):
     cases = json.loads((built / STAGES[-1].version / "examples.json").read_text("utf-8"))["cases"]
     lengths = [len(case["history"]) for case in cases]
     assert min(lengths) == 1
-    assert max(lengths) == HISTORY_LENGTH
+    assert max(lengths) > HISTORY_LENGTH, "older listings are not read, but still left out"
     for case in cases:
         seen = {entry["itemId"] for entry in case["history"]}
         assert set(case["lists"]) == {"RELATED", "MATCHED", "RANKED"}

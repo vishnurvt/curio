@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import torch
 
-from curio.experiment import METHODS
+from curio.experiment import METHODS, make_yardsticks, swap_histories
 from curio.history import HISTORY_LENGTH, build_examples
 from curio.metrics import NOT_FOUND
 from curio.models.collaborative import CollaborativeSettings, fit_related_groups
@@ -52,14 +52,20 @@ def test_histories_hold_only_what_came_before(trained):
 
 
 def test_suggestions_are_never_things_already_seen(trained):
-    _, result = trained
-    batch = result.lookup.batch(result.questions.take(np.arange(64)))
+    world, result = trained
+    questions = result.questions
+    longest = np.argsort(-questions.seen, kind="stable")[:64]
+    assert questions.seen[longest].min() > HISTORY_LENGTH, "also what the models no longer read"
+    asked = questions.take(longest)
+    batch = result.lookup.batch(asked)
     visitor = visitor_vectors(result.tower.visitor, batch)
     candidates, _ = gather(result.catalogue, batch, visitor, result.settings.serving)
-    for places, seen in zip(candidates.place.tolist(), batch.place.tolist(), strict=True):
+    e, items = world.events, result.catalogue.item_rows
+    for row, places in enumerate(candidates.place.tolist()):
         real = [place for place in places if place >= 0]
         assert len(real) == len(set(real)), "each candidate appears once"
-        assert not set(real) & {place for place in seen if place >= 0}
+        before = (e.shopper == asked.shopper[row]) & (e.at < asked.at[row])
+        assert not set(items[real].tolist()) & set(e.item[before].tolist())
 
 
 def test_ranking_only_reorders_the_candidates(trained):
@@ -71,7 +77,7 @@ def test_ranking_only_reorders_the_candidates(trained):
 
 
 def test_variety_rule():
-    group = np.array([7, 7, 7, 8, 0, 0, 0])
+    group = np.array([7, 7, 7, 8, 5, 5, 5])
     brand = np.array([1, 1, 1, 1, 0, 0, 0])
     rule = ServingSettings(list_length=5, max_per_group=2, max_per_brand=9)
     assert list(spread_out(np.arange(7), group, brand, rule)) == [0, 1, 3, 4, 5]
@@ -134,3 +140,29 @@ def test_the_fast_top_list_equals_a_full_sort():
         kept = min(k, n)
         expected = torch.where(full.values > 0, full.indices, -1)[:, :kept]
         torch.testing.assert_close(_top(scores, k, 0.0)[1], expected)
+
+
+def test_simple_methods_rank_sensibly(trained):
+    world, result = trained
+    yardsticks = make_yardsticks(world, result.snapshot, result.settings, torch.device("cpu"))
+    asked = result.questions.take(np.arange(40))
+    wanted = {name: method.scores(asked).numpy() for name, method in yardsticks.items()}
+    e, items = world.events, result.snapshot.items
+    known = e.at < result.snapshot.cutoff
+    for row in range(len(asked)):
+        history = set(asked.items[row][asked.items[row] >= 0].tolist())
+        words = {t for i in history for t in world.listings.title_tokens[i].tolist() if t}
+        together = set()
+        for shopper in np.unique(e.shopper[known & np.isin(e.item, list(history))]):
+            together |= set(e.item[known & (e.shopper == shopper)].tolist())
+        for place, item in enumerate(items.tolist()):
+            shares_a_word = bool(words & set(world.listings.title_tokens[item].tolist()))
+            assert shares_a_word or wanted["title"][row, place] == 0
+            assert (wanted["item_to_item"][row, place] > 0) == (item in together)
+
+
+def test_swapped_histories_bring_their_own_seen_listings(trained):
+    _, result = trained
+    swapped = swap_histories(result.questions)
+    for items, met in zip(swapped.items, swapped.already_met(), strict=True):
+        assert set(items[items >= 0].tolist()) <= set(met[met >= 0].tolist())

@@ -5,6 +5,7 @@ The rules are simple on purpose, because they exist twice (here and in VisitorMe
 * one entry per listing, holding the strongest action so far and the time of the latest action
 * most recently touched first
 * only the newest HISTORY_LENGTH entries are given to a model
+* everything met is left out of suggestions, as far back as the engine remembers (REMEMBERED)
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 
 HISTORY_LENGTH = 20
+REMEMBERED = 500  # listings per visitor, the same as curio.visitors.remember in the engine
 
 
 class ShopperHistory:
@@ -59,12 +61,41 @@ class Examples:
     items: np.ndarray  # int32 [n, HISTORY_LENGTH], newest first
     strengths: np.ndarray  # int8  [n, HISTORY_LENGTH]
     ages: np.ndarray  # int32 [n, HISTORY_LENGTH], seconds before `at`
+    met_from: np.ndarray  # int64 [n], the listings already met are met[met_from:met_to]
+    met_to: np.ndarray  # int64 [n]
+    met: np.ndarray  # int32, shared by all rows
 
     def __len__(self) -> int:
         return len(self.target)
 
     def take(self, index: np.ndarray) -> Examples:
-        return Examples(**{k: v[index] for k, v in vars(self).items()})
+        return Examples(**{k: v if k == "met" else v[index] for k, v in vars(self).items()})
+
+    def already_met(self) -> np.ndarray:
+        """Every listing met before each question, one row per question, padded with -1."""
+        sizes = self.met_to - self.met_from
+        widest = max(int(sizes.max(initial=0)), 1)
+        slot = np.arange(widest)[None, :]
+        inside = slot < sizes[:, None]
+        out = np.full((len(self), widest), -1, np.int32)
+        out[inside] = self.met[(self.met_from[:, None] + slot)[inside]]
+        return out
+
+
+def first_meetings(
+    shopper: np.ndarray, item: np.ndarray, strength: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Marks the event where a shopper first meets a listing, with their strongest action on it."""
+    order = np.lexsort((np.arange(len(item)), item, shopper))
+    s_sorted, i_sorted = shopper[order], item[order]
+    starts = np.flatnonzero(
+        np.r_[True, (s_sorted[1:] != s_sorted[:-1]) | (i_sorted[1:] != i_sorted[:-1])]
+    )
+    is_first = np.zeros(len(item), dtype=bool)
+    is_first[order[starts]] = True
+    best = np.zeros(len(item), dtype=np.int8)
+    best[order[starts]] = np.maximum.reduceat(strength[order], starts)
+    return is_first, best
 
 
 def build_examples(
@@ -88,19 +119,7 @@ def build_examples(
     if len(shopper) == 0:
         return _empty()
 
-    # Strongest action per shopper-listing pair, looked up when the pair first appears.
-    order = np.lexsort((np.arange(len(item)), item, shopper))
-    s_sorted, i_sorted = shopper[order], item[order]
-    starts = np.flatnonzero(
-        np.r_[True, (s_sorted[1:] != s_sorted[:-1]) | (i_sorted[1:] != i_sorted[:-1])]
-    )
-    strongest = np.maximum.reduceat(strength[order], starts)
-    first_positions = order[starts]
-    is_first = np.zeros(len(item), dtype=bool)
-    is_first[first_positions] = True
-    best = np.zeros(len(item), dtype=np.int8)
-    best[first_positions] = strongest
-
+    is_first, best = first_meetings(shopper, item, strength)
     wanted = is_first & (at >= start)
     if strong_only:
         wanted &= best >= 2
@@ -108,6 +127,10 @@ def build_examples(
         wanted &= allowed[item]
     rows = np.flatnonzero(wanted)
     n = len(rows)
+    firsts = np.cumsum(is_first)
+    shopper_start = np.searchsorted(shopper, shopper[rows], side="left")
+    met_to = firsts[rows] - 1  # the target itself is the last one counted
+    met_from = np.maximum(firsts[shopper_start] - 1, met_to - REMEMBERED)
     out = Examples(
         shopper=shopper[rows].astype(np.int32),
         target=item[rows].astype(np.int32),
@@ -117,6 +140,9 @@ def build_examples(
         items=np.full((n, HISTORY_LENGTH), -1, np.int32),
         strengths=np.zeros((n, HISTORY_LENGTH), np.int8),
         ages=np.zeros((n, HISTORY_LENGTH), np.int32),
+        met_from=met_from.astype(np.int64),
+        met_to=met_to.astype(np.int64),
+        met=item[is_first].astype(np.int32),
     )
 
     shopper_list, item_list = shopper.tolist(), item.tolist()
@@ -150,5 +176,6 @@ def _empty() -> Examples:
         at=np.zeros(0, np.int64), seen=np.zeros(0, np.int32),
         items=np.zeros((0, HISTORY_LENGTH), np.int32),
         strengths=np.zeros((0, HISTORY_LENGTH), np.int8),
-        ages=np.zeros((0, HISTORY_LENGTH), np.int32),
+        ages=np.zeros((0, HISTORY_LENGTH), np.int32), met_from=np.zeros(0, np.int64),
+        met_to=np.zeros(0, np.int64), met=np.zeros(0, np.int32),
     )  # fmt: skip

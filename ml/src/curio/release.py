@@ -202,31 +202,41 @@ def similar_threshold(vectors: np.ndarray, share: float = 0.995, seed: int = 5) 
 
 
 def example_histories(parts: Parts, count: int = EXAMPLES, seed: int = 21) -> Examples:
-    """Invented histories: a few neighbouring listings plus some random ones, of every length."""
+    """Invented histories: a few neighbouring listings plus some random ones, of every length.
+
+    The longest go past what the models read, to check that older listings are still left out.
+    """
     rng = np.random.default_rng(seed)
     n = len(parts.snapshot.items)
     items = np.full((count, HISTORY_LENGTH), -1, np.int32)
     strengths = np.zeros((count, HISTORY_LENGTH), np.int8)
     ages = np.zeros((count, HISTORY_LENGTH), np.int32)
+    met: list[np.ndarray] = []
+    longest = HISTORY_LENGTH + 10
     for row in range(count):
-        length = min(1 + row * HISTORY_LENGTH // (count - 1), HISTORY_LENGTH)
+        length = min(1 + row * longest // (count - 1), longest)
         start = parts.vectors[rng.integers(n)]
         near = np.argsort(-(parts.vectors @ start), kind="stable")[: length * 3]
         pool = np.unique(np.r_[near, rng.integers(0, n, length)])
-        chosen = rng.choice(pool, min(length, len(pool)), replace=False)
-        k = len(chosen)
-        items[row, :k] = parts.snapshot.items[chosen]
+        chosen = parts.snapshot.items[rng.choice(pool, min(length, len(pool)), replace=False)]
+        met.append(chosen)
+        k = min(len(chosen), HISTORY_LENGTH)
+        items[row, :k] = chosen[:k]
         strengths[row, :k] = rng.integers(1, 4, k)
         ages[row, :k] = np.sort(rng.integers(0, 200_000, k))
+    sizes = np.array([len(chosen) for chosen in met])
     return Examples(
         shopper=np.arange(count, dtype=np.int32),
         target=np.zeros(count, np.int32),
         strong=np.ones(count, bool),
         at=np.zeros(count, np.int64),
-        seen=(items >= 0).sum(1).astype(np.int32),
+        seen=sizes.astype(np.int32),
         items=items,
         strengths=strengths,
         ages=ages,
+        met_from=np.cumsum(sizes) - sizes,
+        met_to=np.cumsum(sizes),
+        met=np.concatenate(met),
     )
 
 
@@ -265,7 +275,6 @@ def worked_examples(parts: Parts, stage: Stage, histories: Examples) -> list[dic
         by_group = by_group[:, :0]
     cases = []
     for row in range(len(histories)):
-        used = histories.items[row] >= 0
         lists = {"RELATED": shown(np.r_[by_group[row], by_popular[row]])}
         if stage.two_tower:
             lists["MATCHED"] = shown(sources.by_match[row].numpy())
@@ -273,20 +282,28 @@ def worked_examples(parts: Parts, stage: Stage, histories: Examples) -> list[dic
             lists["RANKED"] = shown(ranked[row])
         cases.append(
             {
-                "history": [
-                    {"itemId": int(i), "strength": int(s), "ageSeconds": int(a)}
-                    for i, s, a in zip(
-                        parts.listings.item_id[histories.items[row][used]],
-                        histories.strengths[row][used],
-                        histories.ages[row][used],
-                        strict=True,
-                    )
-                ],
+                "history": _entries(parts, histories, row),
                 "visitor": [round(float(v), 6) for v in visitor[row]] if stage.two_tower else None,
                 "lists": lists,
             }
         )
     return cases
+
+
+def _entries(parts: Parts, histories: Examples, row: int) -> list[dict]:
+    """One history as the engine receives it, newest first, including what the models don't read."""
+    met = histories.met[histories.met_from[row] : histories.met_to[row]]
+    entries = []
+    for place, item in enumerate(met):
+        read = place < HISTORY_LENGTH
+        entries.append(
+            {
+                "itemId": int(parts.listings.item_id[item]),
+                "strength": int(histories.strengths[row, place]) if read else 1,
+                "ageSeconds": int(histories.ages[row, place]) if read else 200_000 + place,
+            }
+        )
+    return entries
 
 
 def _copy_to_cpu[M: torch.nn.Module](model: M) -> M:

@@ -1,6 +1,6 @@
 import numpy as np
 
-from curio.history import HISTORY_LENGTH, ShopperHistory, build_examples
+from curio.history import HISTORY_LENGTH, REMEMBERED, ShopperHistory, build_examples
 
 
 def test_keeps_one_entry_per_listing_with_strongest_action_and_latest_time():
@@ -80,3 +80,22 @@ def test_later_example_sees_updated_strength():
 def test_no_events_gives_no_examples():
     empty = [np.zeros(0, np.int64)] * 4
     assert len(build_examples(*empty, start=0, end=10)) == 0
+
+
+def test_everything_met_before_is_kept_for_hiding():
+    ex = build_examples(*_events(), start=200, end=1000)
+    met = {
+        (int(s), int(t)): {i for i in row.tolist() if i >= 0}
+        for s, t, row in zip(ex.shopper, ex.target, ex.already_met(), strict=True)
+    }
+    assert met == {(0, 7): {5, 6}, (0, 8): {5, 6, 7}, (1, 9): {7}}
+    assert ex.take(np.array([2])).already_met().tolist() == [[7]]
+
+
+def test_only_so_many_are_remembered():
+    n = REMEMBERED + 30
+    ex = build_examples(
+        np.zeros(n, np.int32), np.arange(n), np.arange(n), np.ones(n, np.int8), n - 1, n
+    )
+    assert ex.seen.tolist() == [n - 1]
+    assert ex.already_met()[0].tolist() == list(range(n - 1 - REMEMBERED, n - 1))

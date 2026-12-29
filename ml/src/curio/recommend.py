@@ -4,6 +4,9 @@ This is the reference for what the Java engine does online. The offline scores, 
 training data and the worked examples the engine checks itself against all come from this code, so
 what gets tested is what gets served.
 
+One difference remains. Offline histories include listings that are no longer in the catalogue, while
+the engine only reads the ones its release knows, which are the only ones the shop shows.
+
 1. Gather candidates from three sources: two-tower matches, related product groups, and popular
    listings in the categories the visitor has been looking at.
 2. Drop anything the visitor has already met.
@@ -51,7 +54,7 @@ class Batch:
     category: Tensor
     subcategory: Tensor
     log_price: Tensor
-    place: Tensor  # catalogue position of each history item, -1 when not in the catalogue
+    met: Tensor  # [n, any] catalogue positions of everything already met, -1 for the rest
 
     @property
     def used(self) -> Tensor:
@@ -135,8 +138,8 @@ class Catalogue:
 
     def hide_seen(self, scores: Tensor, batch: Batch) -> Tensor:
         scores = scores.clone()
-        row, slot = torch.nonzero(batch.place >= 0, as_tuple=True)
-        scores[row, batch.place[row, slot]] = -torch.inf
+        row, slot = torch.nonzero(batch.met >= 0, as_tuple=True)
+        scores[row, batch.met[row, slot]] = -torch.inf
         return scores
 
 
@@ -275,8 +278,8 @@ def spread_out(
 ) -> list[int]:
     """Walk down a ranked list, skipping listings whose brand or group is already well shown.
 
-    Skipped listings fill the end if there is not enough variety. Unknown brands and groups (0)
-    are never limited.
+    Skipped listings fill the end if there is not enough variety. Listings without a brand (0) are
+    never limited: "no brand" in one category is not a product group, just things nobody labelled.
     """
     chosen: list[int] = []
     skipped: list[int] = []
@@ -286,8 +289,8 @@ def spread_out(
         if len(chosen) == settings.list_length:
             break
         g, b = int(group[place]), int(brand[place])
-        if (g > 0 and groups.get(g, 0) >= settings.max_per_group) or (
-            b > 0 and brands.get(b, 0) >= settings.max_per_brand
+        if b > 0 and (
+            groups.get(g, 0) >= settings.max_per_group or brands.get(b, 0) >= settings.max_per_brand
         ):
             skipped.append(place)
             continue
@@ -330,7 +333,7 @@ class HistoryLookup:
             raise ValueError("a history item has no vector")
         vectors = self.vectors[torch.from_numpy(where).to(device)]
         vectors = vectors * torch.from_numpy(used).to(device).unsqueeze(-1)
-        ls = self.listings
+        ls, met = self.listings, ex.already_met()
         return Batch(
             vectors=vectors,
             strengths=torch.from_numpy(ex.strengths.astype(np.int64)).to(device),
@@ -340,7 +343,7 @@ class HistoryLookup:
             category=attribute(ls.category).long(),
             subcategory=attribute(ls.subcategory).long(),
             log_price=attribute(ls.log_price).float(),
-            place=torch.from_numpy(np.where(used, self.place[safe], -1)).to(device),
+            met=torch.from_numpy(np.where(met >= 0, self.place[np.maximum(met, 0)], -1)).to(device),
         )
 
 

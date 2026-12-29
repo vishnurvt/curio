@@ -50,6 +50,8 @@ RANKER: dict[str, tuple[str, dict]] = {
     "20 related groups": ("collaborative", {"neighbours": 20}),
     "history decay 0.7": ("collaborative", {"recency_decay": 0.7}),
     "history decay 0.95": ("collaborative", {"recency_decay": 0.95}),
+    "popularity over 3 days": ("snapshot", {"popularity_days": 3}),
+    "popularity over 1 day": ("snapshot", {"popularity_days": 1}),
     "shrink 30": ("collaborative", {"shrink": 30.0}),
     "shrink 3": ("collaborative", {"shrink": 3.0}),
 }
@@ -100,7 +102,7 @@ def main() -> None:
         done[name] = {
             **{
                 method: round(scores.estimate(method, "recall@10").value, 5)
-                for method in ("group", "match", "ranked", "served")
+                for method in ("group", "item_to_item", "title", "match", "ranked", "served")
             },
             "match_recall@200": round(scores.estimate("match", "recall@200").value, 5),
             "ranked_ndcg@10": round(scores.estimate("ranked", "ndcg@10").value, 5),

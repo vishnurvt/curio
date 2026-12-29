@@ -24,7 +24,7 @@ from torch import Tensor
 
 from curio.cooling import Cooler
 from curio.dataset import Events, Listings, Snapshot, SnapshotSettings, Warehouse, seconds
-from curio.history import Examples, build_examples
+from curio.history import Examples, build_examples, first_meetings
 from curio.metrics import (
     NOT_FOUND,
     Estimate,
@@ -38,6 +38,7 @@ from curio.metrics import (
 from curio.models.collaborative import CollaborativeSettings, RelatedGroups, fit_related_groups
 from curio.models.ranker import Ranker, RankerSettings, train_ranker
 from curio.models.two_tower import TwoTower, TwoTowerSettings, encode_listings, train_two_tower
+from curio.models.yardsticks import ItemToItem, TitleMatch
 from curio.recommend import (
     Batch,
     Candidates,
@@ -52,10 +53,13 @@ from curio.recommend import (
     visitor_vectors,
 )  # fmt: skip
 
+YARDSTICKS = ("item_to_item", "title")  # only scored, never served
 METHODS = {
     "popular": "Most popular",
     "popular_in_category": "Most popular in the shopper's categories",
     "group": "Collaborative filtering",
+    "item_to_item": "Item-to-item collaborative filtering",
+    "title": "Title matching, no training",
     "match": "Two-tower",
     "ranked": "Two-tower + ranker",
     "served": "Two-tower + ranker + variety rule",
@@ -132,6 +136,33 @@ def strong_questions(
         e.shopper, e.item, e.at, e.strength, start, end, allowed=allowed, strong_only=True
     )
     return limit_per_shopper(found, settings.max_per_shopper)
+
+
+def reach(world: World, start: int, end: int, items: np.ndarray) -> dict[str, float]:
+    """How much of what shoppers liked in these days a frozen catalogue could have suggested."""
+    e = world.events
+    keep = e.at < end
+    is_first, best = first_meetings(e.shopper[keep], e.item[keep], e.strength[keep])
+    liked = e.item[keep][is_first & (best >= 2) & (e.at[keep] >= start)]
+    return {
+        "liked": len(liked),
+        "liked_in_catalogue": float(np.isin(liked, items).mean()) if len(liked) else 0.0,
+        "liked_unknown_before": (
+            float((world.listings.first_seen[liked] >= start).mean()) if len(liked) else 0.0
+        ),
+    }
+
+
+def make_yardsticks(
+    world: World, snapshot: Snapshot, settings: Settings, device: torch.device
+) -> dict[str, TitleMatch | ItemToItem]:
+    decay = settings.collaborative.recency_decay
+    return {
+        "item_to_item": ItemToItem(
+            world.events, world.listings, snapshot.items, snapshot.cutoff, decay, device
+        ),
+        "title": TitleMatch(world.listings, snapshot.items, decay, device),
+    }
 
 
 def make_catalogue(
@@ -229,14 +260,15 @@ def swap_histories(ex: Examples, seed: int = 4) -> Examples:
     other = np.random.default_rng(seed).permutation(len(ex))
     return replace(
         ex, seen=ex.seen[other], items=ex.items[other], strengths=ex.strengths[other],
-        ages=ex.ages[other],
+        ages=ex.ages[other], met_from=ex.met_from[other], met_to=ex.met_to[other],
     )  # fmt: skip
 
 
 @torch.no_grad()
 def score(
     catalogue: Catalogue, lookup: HistoryLookup, tower: TwoTower, ranker: Ranker | None,
-    ex: Examples, settings: Settings, batch_size: int = 256,
+    ex: Examples, settings: Settings, yardsticks: dict[str, TitleMatch | ItemToItem],
+    batch_size: int = 256,
 ) -> Scores:  # fmt: skip
     ranks: dict[str, list[np.ndarray]] = {m: [] for m in METHODS}
     lists: dict[str, list[np.ndarray]] = {m: [] for m in METHODS}
@@ -247,13 +279,18 @@ def score(
     cool = _cooler(catalogue.device)
     for index in _chunks(len(ex), batch_size):
         cool()
-        batch = lookup.batch(ex.take(index))
+        part = ex.take(index)
+        batch = lookup.batch(part)
         goal = torch.from_numpy(target_place[index]).to(catalogue.device)
         candidates, by_source = gather(
             catalogue, batch, visitor_vectors(tower.visitor, batch), settings.serving
         )
         by_source["popular"] = catalogue.popular_scores(len(index))
-        floors = {"popular": None, "popular_in_category": 0.0, "group": 0.0, "match": None}
+        by_source |= {name: method.scores(part) for name, method in yardsticks.items()}
+        floors = {
+            "popular": None, "popular_in_category": 0.0, "group": 0.0, "match": None,
+            **dict.fromkeys(yardsticks, 0.0),
+        }  # fmt: skip
         for method, floor in floors.items():
             hidden = catalogue.hide_seen(by_source[method], batch)
             ranks[method].append(full_rank(hidden, goal, floor))
@@ -373,22 +410,28 @@ def run(
     questions = strong_questions(world, ranker_end, scored_end, snapshot.items, settings)
     with_history = questions.take(np.flatnonzero(questions.seen > 0))
     lookup = make_lookup(world, catalogue, tower, with_history, device)
-    scores = score(catalogue, lookup, tower, ranker, with_history, settings)
+    yardsticks = make_yardsticks(world, snapshot, settings, device)
+    scores = score(catalogue, lookup, tower, ranker, with_history, settings, yardsticks)
+    found = (scores.candidate_rank != NOT_FOUND).astype(np.float64)
     facts = {
         "catalogue": len(snapshot.items),
         "questions": len(with_history),
         "shoppers": len(np.unique(with_history.shopper)),
         "without_history": float((questions.seen == 0).mean()),
-        "candidates_found": float((scores.candidate_rank != NOT_FOUND).mean()),
+        "candidates_found": float(per_shopper(found, with_history.shopper)[1].mean()),
+        "chance": 10 / len(snapshot.items),
+        **reach(world, ranker_end, scored_end, snapshot.items),
     }
     new_scores = None
     if checks:
-        # With somebody else's history, every method should do no better than guessing. If one
-        # doesn't fall that far, it is getting the answer from somewhere it shouldn't.
+        # With somebody else's history, a method can only do as well as what is true for everybody,
+        # such as popularity. More than that would mean the catalogue itself gives the answer away.
+        # Leaks through the history can't show up here: test_history.py checks those.
         swapped = swap_histories(with_history)
         swapped_lookup = make_lookup(world, catalogue, tower, swapped, device)
-        control = score(catalogue, swapped_lookup, tower, ranker, swapped, settings)
-        facts["swapped_ranked"] = control.estimate("ranked", "recall@10").value
+        control = score(catalogue, swapped_lookup, tower, ranker, swapped, settings, yardsticks)
+        for method in ("popular", "match", "ranked", "served"):
+            facts[f"swapped_{method}"] = control.estimate(method, "recall@10").value
         new_scores = score_new_listings(world, dates, settings, tower, related, device)
     facts["minutes"] = (time.time() - started) / 60
     log(f"  scored {len(with_history):,} questions, {facts['minutes']:.1f} min in all")
@@ -402,9 +445,10 @@ def score_new_listings(
     world: World, dates: Dates, settings: Settings, tower: TwoTower, related: RelatedGroups,
     device: torch.device, limit: int = 200_000, question_limit: int = 20_000,
 ) -> NewScores | None:  # fmt: skip
-    """The same question for listings nobody had met before the scored days.
+    """The same question for listings with no activity in our data before the scored days.
 
-    All candidates are equally new here. Mixing them with known listings would be unfair in our
+    Some are truly new, others just had no visitors in our slice of the data. No candidate here has
+    any activity. Mixing them with known listings would be unfair in our
     favour: a listing with no past activity can only be in the data because it gets some later.
     """
     start, end = seconds(dates.ranker_end), seconds(dates.scored_end)
@@ -424,14 +468,18 @@ def score_new_listings(
         questions = questions.take(np.sort(pick))
     catalogue = make_catalogue(world, snapshot, tower, related, settings, device)
     lookup = make_lookup(world, catalogue, tower, questions, device)
-    ranks: dict[str, list[np.ndarray]] = {"group": [], "match": []}
+    titles = TitleMatch(ls, rows, settings.collaborative.recency_decay, device)
+    ranks: dict[str, list[np.ndarray]] = {"group": [], "title": [], "match": []}
     cool = _cooler(device)
     for index in _chunks(len(questions), 256):
         cool()
-        batch = lookup.batch(questions.take(index))
+        part = questions.take(index)
+        batch = lookup.batch(part)
         goal = torch.from_numpy(lookup.place[questions.target[index]]).to(device)
         by_group = catalogue.hide_seen(catalogue.group_match_scores(batch)[1], batch)
         ranks["group"].append(full_rank(by_group, goal, 0.0))
+        by_title = catalogue.hide_seen(titles.scores(part), batch)
+        ranks["title"].append(full_rank(by_title, goal, 0.0))
         by_match = catalogue.match_scores(visitor_vectors(tower.visitor, batch))
         ranks["match"].append(full_rank(catalogue.hide_seen(by_match, batch), goal))
     return NewScores(
