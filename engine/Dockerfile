@@ -1,4 +1,4 @@
-FROM eclipse-temurin:17-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
@@ -7,7 +7,7 @@ COPY src src
 RUN ./mvnw -q -B -DskipTests -Dspotless.check.skip=true package \
     && java -Djarmode=tools -jar target/curio-engine.jar extract --layers --destination /layers
 
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:25-jre
 RUN useradd --system --uid 10001 --home-dir /app curio && install -d -o curio /state
 WORKDIR /app
 # Libraries change rarely, so they get their own layers.

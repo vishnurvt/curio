@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /src
 RUN npm install --global pnpm@10.13.1
 COPY package.json pnpm-lock.yaml ./
