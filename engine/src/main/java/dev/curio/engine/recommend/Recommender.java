@@ -8,8 +8,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.function.LongPredicate;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Turns a history into a ranked list, using one release. It holds no request state and knows
@@ -83,20 +85,25 @@ public final class Recommender {
      * What the two-tower step found.
      *
      * @param places the nearest listings, best first
-     * @param scores every listing's score, or null when nobody asked for an explanation
      */
-    public record Matches(float[] visitor, int[] places, float[] scores, long towerNanos, long searchNanos) {}
+    public record Matches(float[] visitor, int[] places, long towerNanos, long searchNanos) {
+
+        Explanation.Sources sources() {
+            return new Explanation.Sources(places.length, null, null, places.length);
+        }
+    }
+
+    /** What there is without any model, best first. */
+    public record Related(int[] places, Explanation.Sources sources) {}
 
     /**
      * What the ranker made of the candidates.
      *
      * @param places all candidates, best first
      * @param features the ranker's input, one row for each of `candidates`
+     * @param sources where the candidates came from
      */
-    public record Ranking(int[] places, int[] candidates, float[] features, long nanos) {
-
-        static final Ranking EMPTY = new Ranking(new int[0], new int[0], new float[0], 0);
-    }
+    public record Ranking(int[] places, int[] candidates, float[] features, Explanation.Sources sources, long nanos) {}
 
     public final class Session {
 
@@ -115,49 +122,52 @@ public final class Recommender {
 
         /** Step 1, needs the visitor model: the nearest listings to this visitor. */
         public Matches match(Cancellation cancellation) throws OrtException {
-            return match(false, cancellation);
-        }
-
-        /** @param keepScores also keep every listing's score, for {@link #explain} */
-        public Matches match(boolean keepScores, Cancellation cancellation) throws OrtException {
             long started = System.nanoTime();
             float[] visitor = tower.vector(history, index, cancellation);
             long found = System.nanoTime();
-            float[] scores = keepScores ? new float[index.size()] : null;
-            int[] places =
-                    index.search(visitor, manifest.serving().matchCandidates(), history.seen(), scores, cancellation);
-            return new Matches(visitor, places, scores, found - started, System.nanoTime() - found);
+            int[] places = index.search(visitor, manifest.serving().matchCandidates(), history.seen(), cancellation);
+            return new Matches(visitor, places, found - started, System.nanoTime() - found);
         }
 
         /** Step 2, needs the ranker: every candidate, best first. */
         public Ranking rank(Matches matches, Cancellation cancellation) throws OrtException {
             long started = System.nanoTime();
-            int[] candidates = IntStream.concat(
-                            Arrays.stream(matches.places()), IntStream.concat(byGroup(), byCategory()))
+            int[] groups = byGroup();
+            int[] popular = byCategory();
+            int[] candidates = Stream.of(matches.places(), groups, popular)
+                    .flatMapToInt(Arrays::stream)
                     .sorted()
                     .distinct()
                     .toArray();
+            Explanation.Sources sources =
+                    new Explanation.Sources(matches.places().length, groups.length, popular.length, candidates.length);
             if (candidates.length == 0) {
-                return Ranking.EMPTY;
+                return new Ranking(candidates, candidates, new float[0], sources, System.nanoTime() - started);
             }
-            float[] features = Features.of(candidates, matches.visitor(), history, groups, items, index);
+            float[] features = Features.of(candidates, matches.visitor(), history, this.groups, items, index);
             float[] scores = ranker.scores(features, candidates.length, cancellation);
             TopK top = new TopK(candidates.length);
             for (int i = 0; i < candidates.length; i++) {
                 top.offer(candidates[i], scores[i]);
             }
-            return new Ranking(top.drain(), candidates, features, System.nanoTime() - started);
+            return new Ranking(top.drain(), candidates, features, sources, System.nanoTime() - started);
         }
 
         /**
-         * Which inputs did most for one candidate, needs the ranker. Each input in turn is replaced by
-         * the average over all candidates. The more the score drops, the more that input was worth.
+         * Which inputs did most for the best candidate that is still available, needs the ranker. It is
+         * also the first pick, because neither the variety rule nor the shared page moves it. Each
+         * input in turn is replaced by the average over all candidates. The more the score drops, the
+         * more that input was worth.
          */
-        public List<String> signals(Ranking ranking, long itemId, Cancellation cancellation) throws OrtException {
-            int row = Arrays.binarySearch(ranking.candidates(), items.placeOf(itemId));
-            if (row < 0) {
+        public List<String> signals(Ranking ranking, LongPredicate available, Cancellation cancellation)
+                throws OrtException {
+            OptionalInt best = Arrays.stream(ranking.places())
+                    .filter(place -> available.test(items.ids()[place]))
+                    .findFirst();
+            if (best.isEmpty()) {
                 return List.of();
             }
+            int row = Arrays.binarySearch(ranking.candidates(), best.getAsInt());
             int count = Features.COUNT;
             float[] average = new float[count];
             for (int i = 0; i < ranking.features().length; i++) {
@@ -181,19 +191,23 @@ public final class Recommender {
         }
 
         /** Without any model: related product groups, then popular listings in the same categories. */
-        public int[] related() {
-            return IntStream.concat(byGroup(), byCategory()).distinct().toArray();
+        public Related related() {
+            int[] groups = byGroup();
+            int[] popular = byCategory();
+            int[] places = IntStream.concat(Arrays.stream(groups), Arrays.stream(popular))
+                    .distinct()
+                    .toArray();
+            return new Related(places, new Explanation.Sources(null, groups.length, popular.length, places.length));
         }
 
-        private IntStream byGroup() {
+        private int[] byGroup() {
             return manifest.models().collaborative()
-                    ? Arrays.stream(groups.best(manifest.serving().groupCandidates(), history.seen()))
-                    : IntStream.empty();
+                    ? groups.best(manifest.serving().groupCandidates(), history.seen())
+                    : new int[0];
         }
 
-        private IntStream byCategory() {
-            return Arrays.stream(
-                    popularity.inCategoriesOf(history, manifest.serving().popularCandidates()));
+        private int[] byCategory() {
+            return popularity.inCategoriesOf(history, manifest.serving().popularCandidates());
         }
 
         /**
@@ -229,12 +243,18 @@ public final class Recommender {
         /**
          * How a list came about.
          *
+         * @param sources where its listings came from, null for popular ones
          * @param matches null when that step didn't run
          * @param ranking null when that step didn't run
          * @param signals from {@link #signals}
          */
         public Explanation explain(
-                Level level, List<Pick> picks, Matches matches, Ranking ranking, List<String> signals) {
+                Level level,
+                List<Pick> picks,
+                Explanation.Sources sources,
+                Matches matches,
+                Ranking ranking,
+                List<String> signals) {
             int[] places = picks.stream()
                     .mapToInt(pick -> items.placeOf(pick.itemId()))
                     .toArray();
@@ -242,14 +262,14 @@ public final class Recommender {
             List<Explanation.Detail> details = new ArrayList<>(places.length);
             for (int place : places) {
                 details.add(new Explanation.Detail(
-                        matches == null || matches.scores() == null ? null : placeByTaste(matches.scores(), place),
+                        matches == null ? null : placeIn(matches.places(), place),
                         ranking == null ? null : placeIn(ranked, place),
                         alike(place)));
             }
             return new Explanation(
                     matches == null ? null : draw(matches.visitor()),
                     items.size(),
-                    sources(level, matches, ranking),
+                    sources,
                     new Explanation.Millis(
                             matches == null ? null : matches.towerNanos() / 1e6,
                             matches == null ? null : matches.searchNanos() / 1e6,
@@ -257,22 +277,6 @@ public final class Recommender {
                     level == Level.RANKED || level == Level.MATCHED ? shares(places) : List.of(),
                     signals,
                     details);
-        }
-
-        private Explanation.Sources sources(Level level, Matches matches, Ranking ranking) {
-            return switch (level) {
-                case RANKED ->
-                    new Explanation.Sources(
-                            matches.places().length,
-                            (int) byGroup().count(),
-                            (int) byCategory().count(),
-                            ranking.places().length);
-                case MATCHED -> new Explanation.Sources(matches.places().length, null, null, matches.places().length);
-                case RELATED ->
-                    new Explanation.Sources(
-                            null, (int) byGroup().count(), (int) byCategory().count(), related().length);
-                case POPULAR -> null;
-            };
         }
 
         private List<Explanation.Interest> shares(int[] places) {
@@ -359,18 +363,6 @@ public final class Recommender {
                 left.length,
                 manifest.serving().maxPerGroup(),
                 manifest.serving().maxPerBrand());
-    }
-
-    /** Counting from 1. Several listings with the same score share a place. */
-    private static int placeByTaste(float[] scores, int place) {
-        float own = scores[place];
-        int better = 0;
-        for (float score : scores) {
-            if (score > own) {
-                better++;
-            }
-        }
-        return better + 1;
     }
 
     /** Counting from 1, or null when it isn't in the list. */

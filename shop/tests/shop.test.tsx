@@ -384,7 +384,7 @@ describe("under the hood", () => {
     fakeEngine({
       "GET /v1/recommendations": () =>
         answer([], {
-          items: [pick(1, { tastePlace: 1113, rankedPlace: 2 })],
+          items: [pick(1, { tastePlace: 113, rankedPlace: 2 }), pick(2, { rankedPlace: 5 })],
           trail: [chosen(103, "viewed"), chosen(102), chosen(101)],
         }),
     });
@@ -397,7 +397,8 @@ describe("under the hood", () => {
       "12 ms",
       "under 1 ms",
       "Ranked 240 on 15 signals",
-      "1,113th → 2nd",
+      "113th → 2nd",
+      "200+ → 5th",
       "Your picks fall into 3 interests. Each gets a place.",
       "it matches your taste overall; it's a brand you chose before",
     ]) {

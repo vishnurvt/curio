@@ -1,5 +1,6 @@
 package dev.curio.engine.recommend;
 
+import ai.onnxruntime.OrtException;
 import dev.curio.engine.CurioProperties;
 import dev.curio.engine.ops.Faults;
 import dev.curio.engine.recommend.Guard.StepFailedException;
@@ -131,6 +132,9 @@ public class RecommendationService {
         }
     }
 
+    /** @param signals what put the first pick first, empty when nobody asked */
+    private record Ranked(Recommender.Ranking ranking, List<String> signals) {}
+
     /** One question on its way down the levels, until one of them works. */
     private final class Attempt {
 
@@ -162,7 +166,7 @@ public class RecommendationService {
             try {
                 matches = matching.call(cancellation -> holding(release, () -> {
                     faults.apply(Faults.Step.MATCH, cancellation);
-                    return session.match(question.explain(), cancellation);
+                    return session.match(cancellation);
                 }));
             } catch (StepFailedException problem) {
                 note("match", problem);
@@ -171,29 +175,49 @@ public class RecommendationService {
             if (best == Level.MATCHED) {
                 return matched(matches, Fallback.NONE);
             }
-            Recommender.Ranking ranking;
+            Ranked ranked;
             try {
-                ranking = this.<Recommender.Ranking>ranked(cancellation -> session.rank(matches, cancellation));
+                ranked = ranking.call(cancellation -> holding(release, () -> {
+                    faults.apply(Faults.Step.RANK, cancellation);
+                    return rank(matches, cancellation);
+                }));
             } catch (StepFailedException problem) {
                 note("rank", problem);
                 return matched(matches, reason(problem, Fallback.RANKER_UNAVAILABLE));
             }
-            List<Pick> picks = present(Level.RANKED, ranking.places());
-            return answer(Level.RANKED, Fallback.NONE, picks, matches, ranking);
+            List<Pick> picks = present(Level.RANKED, ranked.ranking().places());
+            return answer(Level.RANKED, Fallback.NONE, picks, ranked.ranking().sources(), matches, ranked);
+        }
+
+        /** Explaining the order takes the same model, so it happens in the same turn. */
+        private Ranked rank(Recommender.Matches matches, Cancellation cancellation) throws OrtException {
+            Recommender.Ranking ranking = session.rank(matches, cancellation);
+            List<String> signals =
+                    question.explain() ? session.signals(ranking, question.available(), cancellation) : List.of();
+            return new Ranked(ranking, signals);
         }
 
         private Answer matched(Recommender.Matches matches, Fallback fallback) {
-            return answer(Level.MATCHED, fallback, present(Level.MATCHED, matches.places()), matches, null);
+            return answer(
+                    Level.MATCHED,
+                    fallback,
+                    present(Level.MATCHED, matches.places()),
+                    matches.sources(),
+                    matches,
+                    null);
         }
 
         private Answer related(Fallback fallback) {
-            List<Pick> picks = present(Level.RELATED, session.related());
-            return picks.isEmpty() ? popular(fallback) : answer(Level.RELATED, fallback, picks, null, null);
+            Recommender.Related related = session.related();
+            List<Pick> picks = present(Level.RELATED, related.places());
+            return picks.isEmpty()
+                    ? popular(fallback)
+                    : answer(Level.RELATED, fallback, picks, related.sources(), null, null);
         }
 
         private Answer popular(Fallback fallback) {
             List<Pick> picks = recommender.popular(question.history(), question.limit(), question.available());
-            return answer(Level.POPULAR, fallback, picks, null, null);
+            return answer(Level.POPULAR, fallback, picks, null, null, null);
         }
 
         private List<Pick> present(Level level, int[] places) {
@@ -204,33 +228,19 @@ public class RecommendationService {
                 Level level,
                 Fallback fallback,
                 List<Pick> picks,
+                Explanation.Sources sources,
                 Recommender.Matches matches,
-                Recommender.Ranking ranking) {
+                Ranked ranked) {
             Explanation explanation = !question.explain() || session.isBlank()
                     ? null
-                    : session.explain(level, picks, matches, ranking, signals(picks, ranking));
+                    : session.explain(
+                            level,
+                            picks,
+                            sources,
+                            matches,
+                            ranked == null ? null : ranked.ranking(),
+                            ranked == null ? List.of() : ranked.signals());
             return new Answer(release.manifest(), level, fallback, picks, explanation);
-        }
-
-        /** What put the first pick first. Only a nicety: when it fails, the list is still good. */
-        private List<String> signals(List<Pick> picks, Recommender.Ranking ranking) {
-            if (ranking == null || picks.isEmpty()) {
-                return List.of();
-            }
-            try {
-                long first = picks.get(0).itemId();
-                return this.<List<String>>ranked(cancellation -> session.signals(ranking, first, cancellation));
-            } catch (StepFailedException problem) {
-                note("rank", problem);
-                return List.of();
-            }
-        }
-
-        private <T> T ranked(Guard.Step<T> step) throws StepFailedException {
-            return ranking.call(cancellation -> holding(release, () -> {
-                faults.apply(Faults.Step.RANK, cancellation);
-                return step.run(cancellation);
-            }));
         }
     }
 

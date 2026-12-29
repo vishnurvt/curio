@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
-import type { Answer, Explanation, Level, TrailItem } from "../lib/api";
+import type { Answer, Explanation, Level, Pick, TrailItem } from "../lib/api";
 import { millis, nth, number, percent } from "../lib/format";
 import { useShopper } from "../lib/shopper";
 import { Dots, Thumb } from "./Dots";
@@ -204,7 +204,7 @@ function Flow({ answer }: { answer: Answer }) {
                 <div key={pick.id}>
                   <dt>{pick.name}</dt>
                   <dd>
-                    {pick.tastePlace && nth(pick.tastePlace)} →{" "}
+                    {placeByTaste(pick, explanation.sources?.match)} →{" "}
                     {pick.rankedPlace && nth(pick.rankedPlace)}
                   </dd>
                 </div>
@@ -229,6 +229,11 @@ function chosen(trail: TrailItem[]): string {
   const liked = trail.length - opened;
   const parts = [liked > 0 && `liked ${number(liked)}`, opened > 0 && `opened ${number(opened)}`];
   return `You ${parts.filter(Boolean).join(" and ")}`;
+}
+
+/** Anything further out than the nearest came from another source. */
+function placeByTaste({ tastePlace }: Pick, nearest: number | null | undefined): string {
+  return tastePlace ? nth(tastePlace) : `${number(nearest ?? 0)}+`;
 }
 
 /** Where the candidates came from. */

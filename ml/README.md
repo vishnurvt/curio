@@ -25,7 +25,7 @@ Run these with `uv run --no-sync curio …`:
 | `prepare` | Runs the SQL pipeline and its checks |
 | `report` | Describes the data |
 | `train tuning` | Trains everything and scores it on May 24–26. All choices are made here |
-| `train final --release` | Trains again three days later, scores May 27–30 once, and builds releases |
+| `train final --release` | Trains again three days later, scores May 27–30, and builds releases |
 | `releases` | Lists releases. Add a version to switch the running engine, or `previous` to roll back |
 
 `sample` writes made-up data instead of downloading. Add `--data sample` to the later steps to use it.
@@ -49,7 +49,7 @@ The question is always: *given what a shopper did before they first met a listin
 
 - **Nothing from the future.** The towers, the ranker and the scores each use later days than the one before.
 - **Everybody counts once.** Scores are averaged per shopper first. Ranges come from resampling shoppers.
-- **Settings are chosen on the tuning days only.** The final days are scored once, afterwards.
+- **Settings are chosen on the tuning days only.** The final days only measure the result. They have been scored twice, because the shared page came later, and the [final run](../docs/results/models-final.md) says what changed.
 
 Results: [final run](../docs/results/models-final.md), [tuning run](../docs/results/models-tuning.md) and [every setting tried](../docs/results/tuning.md).
 

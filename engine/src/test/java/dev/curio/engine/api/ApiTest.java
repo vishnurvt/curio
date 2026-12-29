@@ -170,8 +170,10 @@ class ApiTest extends EngineTest {
                     .isBetween(
                             body.get("items").get(0).get("rankedPlace").asInt(),
                             sources.get("together").asInt());
-            assertThat(item.get("tastePlace").asInt())
-                    .isBetween(1, explained.get("listings").asInt());
+            if (item.has("tastePlace")) {
+                assertThat(item.get("tastePlace").asInt())
+                        .isBetween(1, sources.get("match").asInt());
+            }
             double last = 1.001;
             for (JsonNode alike : item.get("alike")) {
                 assertThat(seen).contains(alike.get("itemId").asLong());

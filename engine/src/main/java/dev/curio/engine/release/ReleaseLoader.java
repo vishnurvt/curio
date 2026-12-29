@@ -253,7 +253,7 @@ public class ReleaseLoader {
                         i,
                         Level.RELATED,
                         example,
-                        session.present(Level.RELATED, session.related(), length, id -> true));
+                        session.present(Level.RELATED, session.related().places(), length, id -> true));
                 if (recommender.bestLevel() == Level.RELATED) {
                     continue;
                 }

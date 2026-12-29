@@ -41,7 +41,7 @@ public record Explanation(
     public record Interest(long itemId, int chosen, int shown) {}
 
     /**
-     * @param tastePlace its place among all listings by match with the visitor alone
+     * @param tastePlace its place by match with the visitor alone, null when it isn't among the nearest
      * @param rankedPlace its place among the candidates after ranking
      * @param alike the listings in the history it is most like, closest first
      */

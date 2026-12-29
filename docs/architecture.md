@@ -32,7 +32,7 @@ flowchart LR
   S -->|200| C[Candidates]
   G -->|100| C
   P -->|50| C
-  C --> R[Ranker] --> D[Variety rule] --> L[Picks with reasons]
+  C --> R[Ranker] --> D[Variety rule] --> E[Shared page] --> L[Finds with reasons]
 ```
 
 - **Visitor model.** Half of the two-tower model. It turns the last 20 listings, how keen the visitor was on each and how long ago they were into one vector. Listing vectors were computed ahead of time in Python.
@@ -40,7 +40,16 @@ flowchart LR
 - **Related product groups.** Collaborative filtering on brand plus category, because most single listings are seen by one or two people.
 - **Ranker.** A small network that scores every candidate on 15 inputs, such as similarity, popularity, price gap and shared brands.
 - **Variety rule.** Limits how many picks can share a product group or brand. It costs some measured accuracy, which the results page shows, and avoids a page of near-identical cards. Listings without a brand are never limited.
-- **Reasons.** "Because you looked at…" names the listing in the history that is most similar to the pick, and only when that similarity is unusually high. Otherwise the pick gets a plainer reason.
+- **Shared page.** Ranking alone tends to fill the page with whatever the visitor cared about most. So the history is split into interests, by how alike the listings are, and the three newest are promised places among the first nine: one each, or two each for somebody with fewer than ten listings behind them. A page that is fair already stays as it was. This costs about one point of accuracy. In return, every recent interest with anything to suggest is on the first page, against 47% without the rule.
+- **Reasons.** "Because of…" names the listing in the history that is most similar to the find, and only when that similarity is unusually high. Otherwise the find gets a plainer reason.
+
+### Showing the work
+
+With `explain=true` an answer also says how it came about: the visitor's vector, how many candidates came from where, how long each step took, which interests got how many places, and what moved the best find to the top. All of it is read off the calculation that made the list, and a test checks that asking for it never changes the list. Steps that didn't run are missing, not guessed. It adds about half a millisecond, because each step hands over numbers it already has.
+
+The dots in the shop are those vectors. Each of the 64 numbers is a dot, and bigger numbers are bigger dots. Numbers below zero are drawn as the smallest dot. Python works out the order of the dots, so that numbers which tend to be big together sit close together. A dot is lit when it is big both in the find and in the visitor's taste.
+
+`method` asks for a simpler level on purpose, so that the shop can answer "what if it knew less?" with a real list.
 
 ## When something breaks
 
@@ -53,7 +62,7 @@ Each level needs less than the one above it. The engine starts at the top and st
 | Related | No model | The visitor model fails |
 | Popular | Nothing but memory | No history yet, too busy, or no usable release |
 
-Every level leaves out listings the visitor has already seen.
+Every level leaves out listings the visitor has already seen or said no to.
 
 - **Time limits.** The visitor step gets 40 ms and the ranker 25 ms. A step that runs out of time is told to stop, and the request moves on without it.
 - **Pausing a failing step.** If at least half of recent calls fail, the engine stops trying that step for two seconds, then lets a single call through to see whether it has recovered.
@@ -87,12 +96,16 @@ Rounding can swap two listings with nearly equal scores, so one place in ten may
 
 **PostgreSQL holds events, memory holds visitors.** One engine on one machine doesn't need a separate cache. Running several engines would need visitors pinned to an engine, or shared storage for their history.
 
-**Popular first, then swap in picks.** The shop always has something to show, and it says where the picks came from and when they are simpler than usual.
+**Three picks before the first recommendations.** One pick says little, and a page built on it would look like more of the same. Three are quick to find, and enough to show that different interests share a page.
+
+**Search is plain word matching in memory.** It finds listings where every word starts a word in the title, brand or category, and shows the most popular first. That takes a few milliseconds, works while the database is down, and is enough to get started. Finding what people can't name is the recommendations' job.
+
+**"Not for me" hides one listing and says nothing else.** The data has no dislikes, so no model has learned what one means. Guessing at it would be untested.
 
 ## What it doesn't do
 
 - It runs as a single engine. If that process stops, recommendations stop until it restarts, and it needs the database to start.
 - Events are kept until a visitor clears them. Nothing removes old ones.
 - Models are trained by hand, not on a schedule. New listings need a new release.
-- There are no accounts. A visitor is a random id kept in the browser, and "Clear trail" deletes everything stored under it.
+- There are no accounts. A visitor is a random id kept in the browser, and "Start over" deletes everything stored under it.
 - There is no login on the engine. Docker publishes it to this machine only, and the admin port must never be public.

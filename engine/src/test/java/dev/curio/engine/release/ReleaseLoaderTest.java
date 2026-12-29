@@ -57,10 +57,14 @@ class ReleaseLoaderTest {
                 Recommender.Session session = recommender.open(history(example));
                 Recommender.Matches matches = session.match(new Cancellation());
                 int[] ranked = session.rank(matches, new Cancellation()).places();
-                assertThat(ids(present(session, Level.RELATED, session.related())))
+                assertThat(ids(present(session, Level.RELATED, session.related().places())))
                         .isEqualTo(example.lists().get(Level.RELATED.name()));
                 same += samePlaces(ids(present(session, Level.MATCHED, matches.places())), example, Level.MATCHED);
                 same += samePlaces(ids(present(session, Level.RANKED, ranked)), example, Level.RANKED);
+                assertThat(present(session, Level.RANKED, ranked).get(0))
+                        .as("sharing the page never moves the best one, which its explanation relies on")
+                        .isEqualTo(session.present(Level.RANKED, new int[] {ranked[0]}, 1, id -> true)
+                                .get(0));
                 total += example.lists().get(Level.MATCHED.name()).size()
                         + example.lists().get(Level.RANKED.name()).size();
             }

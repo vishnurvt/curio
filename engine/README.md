@@ -22,13 +22,17 @@ Visitors are identified by an `X-Visitor-Id` header holding a UUID the caller pi
 
 | Request | Does |
 |---|---|
-| `GET /v1/recommendations?limit=12` | Picks with reasons, the visitor's trail, and which level answered |
+| `GET /v1/recommendations?limit=9` | Finds with reasons, the visitor's trail, and which level answered |
+| `GET /v1/recommendations?explain=true` | The same, with every step that led there |
+| `GET /v1/recommendations?method=related` | The same from a simpler level: `ranked`, `matched`, `related` or `popular` |
 | `GET /v1/recommendations?similarTo=<id>` | Listings like this one |
+| `GET /v1/search?q=<words>` | Listings with those words, most popular first |
+| `GET /v1/starters` | Twelve different listings to begin with |
 | `POST /v1/events` | Saves `{"eventId", "itemId", "action"}`. Safe to repeat with the same `eventId` |
 | `GET /v1/visitor`, `DELETE /v1/visitor` | What is remembered about a visitor, and forgetting it |
 | `GET /v1/items`, `GET /v1/items/<id>`, `GET /v1/categories` | Browsing |
 
-Actions are `view`, `like`, `add_to_cart`, and their opposites `unlike` and `remove_from_cart`.
+Actions are `view`, `like`, `add_to_cart`, and their opposites `unlike` and `remove_from_cart`. `dismiss` means it should never be shown again, and `forget` makes it as if the visitor had never met it.
 
 On the admin port, 8081:
 
@@ -51,4 +55,4 @@ There is no login. Never make the admin port public.
 | `CURIO_PORT`, `CURIO_MANAGEMENT_PORT` | `8080`, `8081` | |
 | `CURIO_FAULTS_ENABLED` | `false` | Allows breaking things on purpose |
 
-Time limits and sizes are in [`CurioProperties.java`](src/main/java/dev/curio/engine/CurioProperties.java).
+The searches behind the starters are in [`application.yaml`](src/main/resources/application.yaml). Time limits and sizes are in [`CurioProperties.java`](src/main/java/dev/curio/engine/CurioProperties.java).

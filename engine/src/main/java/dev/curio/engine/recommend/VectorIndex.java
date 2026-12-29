@@ -28,20 +28,12 @@ public final class VectorIndex {
 
     /** The k best places for a query, best first, leaving out the hidden ones. */
     public int[] search(float[] query, int k, BitSet hidden, Cancellation cancellation) {
-        return search(query, k, hidden, null, cancellation);
-    }
-
-    /** @param scores gets every listing's score when it isn't null, with hidden ones below all others */
-    int[] search(float[] query, int k, BitSet hidden, float[] scores, Cancellation cancellation) {
         TopK top = new TopK(Math.min(k, size));
         for (int start = 0; start < size; start += BLOCK) {
             cancellation.check();
             int end = Math.min(start + BLOCK, size);
             for (int place = start; place < end; place++) {
                 float score = math.dot(query, 0, vectors, place * dim, dim);
-                if (scores != null) {
-                    scores[place] = hidden.get(place) ? Float.NEGATIVE_INFINITY : score;
-                }
                 if (score >= top.bar() && !hidden.get(place)) {
                     top.offer(place, score);
                 }

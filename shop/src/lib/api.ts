@@ -34,7 +34,7 @@ export interface Likeness {
 export interface Pick extends Listing {
   reason: Reason;
   alike?: Likeness[];
-  /** Its place among all listings, going by taste alone. */
+  /** Its place going by taste alone. Missing when it isn't among the nearest. */
   tastePlace?: number;
   /** Its place among the candidates after ranking. */
   rankedPlace?: number;

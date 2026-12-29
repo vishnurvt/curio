@@ -2,13 +2,13 @@
 
 **A recommendation engine that reacts to every click, and keeps working when its models don't.**
 
-Curio learns what people like from real marketplace activity and serves picks in a few milliseconds. The demo is a small secondhand shop: open a listing, and the next page already reflects it.
+Curio learns what people like from real marketplace activity and serves picks in a few milliseconds. The demo is a small secondhand shop: search, choose three things you like, and Curio takes it from there. A button in the corner shows what it did, step by step, with the real numbers.
 
-![Browsing the shop: every listing opened changes the picks](docs/images/demo.gif)
+![Three searches and three picks turn into finds, then the panel shows how they were chosen](docs/images/demo.gif)
 
 - **Fast:** 99% of recommendations within **7.3 ms** at 200 requests a second, searching all 180,812 listings, on a laptop that also ran the database and the load test.
 - **Hard to break:** with a failed model, a hung model, a frozen database or a model switch in the middle of traffic, **no recommendation request failed**.
-- **Measured honestly:** the listing a shopper went on to like is in the first ten **21.2%** of the time. Matching titles without any training gets 15.6%, and showing what is popular 0.1%.
+- **Measured honestly:** the listing a shopper went on to like is in the first ten **20.6%** of the time. Matching titles without any training gets 15.6%, and showing what is popular 0.1%.
 
 ## Try it
 
@@ -18,7 +18,7 @@ You need [Docker](https://docs.docker.com/get-docker/). It runs on a small made-
 docker compose up --build --wait
 ```
 
-Then open **http://localhost:3000** and look at a few listings.
+Then open **http://localhost:3000** and choose three things. **Under the hood** explains every list.
 
 | | |
 |---|---|
@@ -26,13 +26,13 @@ Then open **http://localhost:3000** and look at a few listings.
 | Dashboard | http://localhost:3001 |
 | Engine | http://localhost:8080/v1/categories |
 
-**Break something.** Start it with `CURIO_FAULTS_ENABLED=true`, then make the ranking model fail and keep browsing:
+**Break something.** Start it with `CURIO_FAULTS_ENABLED=true`, then make the ranking model fail and like something else:
 
 ```bash
 curl -X POST localhost:8081/actuator/faults -H 'Content-Type: application/json' -d '{"step":"RANK","mode":"FAIL"}'
 ```
 
-The picks get simpler and the shop says so. Send `"mode":"NONE"` to repair it.
+The finds get simpler and the shop says so. Send `"mode":"NONE"` to repair it.
 
 **Switch models while it runs:**
 
@@ -48,30 +48,32 @@ flowchart LR
   A[(Marketplace<br/>activity)] --> B[Python<br/>train and score]
   B -->|release folder| C[Java engine]
   D[Shop] -->|clicks| C
-  C -->|picks| D
+  C -->|finds and how<br/>they were made| D
   C --- E[(PostgreSQL)]
 ```
 
 1. **Find candidates.** A two-tower model turns the visitor's last 20 listings into a vector and compares it with every listing in the shop. Related products and popular listings add more.
 2. **Rank them.** A small network scores each candidate on 15 inputs, such as similarity, price and brand.
-3. **Mix and explain.** One brand can't fill the page, and each pick says why it is there.
+3. **Lay out the page.** One brand can't fill it, and each of the visitor's three newest interests keeps a place. Someone who likes cameras and teapots sees both.
+4. **Explain.** Each find says why it is there, and the shop can show the whole route from clicks to page.
 
 If a step fails or takes too long, the engine drops to a simpler one: ranked → matched → related → popular. [How Curio works](docs/architecture.md) covers this in full, with the reasons behind the design.
 
 ## Results
 
-**Does each model earn its place?** Every method was asked the same 19,760 questions: given what a shopper did before they first met a listing, would we have suggested it? The answers come from days no model had seen, scored once.
+**Does each model earn its place?** Every method was asked the same 19,760 questions: given what a shopper did before they first met a listing, would we have suggested it? The answers come from days no model had learned from.
 
 | Method | Right listing in the first ten |
 |---|---:|
 | Most popular | 0.1% |
 | Collaborative filtering | 3.9% |
 | Title matching, no training (only to compare) | 15.6% |
-| Two-tower | 21.2% |
-| Two-tower + ranker | 24.1% |
-| **What the shop shows:** two-tower + ranker + variety rule | **21.2%** (20.5 to 21.9) |
+| Two-tower | 21.3% |
+| Two-tower + ranker | 24.3% |
+| Two-tower + ranker + variety rule | 21.7% |
+| **What the shop shows:** all of that + shared page | **20.6%** (19.9 to 21.3) |
 
-The variety rule gives up about 3 points on purpose, so that a page isn't eight of the same thing. The questions only cover listings that were already active, which is 14% of what shoppers went on to like. [Full results](docs/results/models-final.md), [every setting tried](docs/results/tuning.md).
+The last two steps give up 3.7 points on purpose. The variety rule stops a page of the same thing, and the shared page makes room for every recent interest: every one with anything to suggest shows up on the first page, against 47% before. The questions only cover listings that were already active, which is 14% of what shoppers went on to like. [Full results](docs/results/models-final.md), [every setting tried](docs/results/tuning.md).
 
 **Does it hold up?** Each row is a minute at 200 requests a second, with something broken for part of it.
 
@@ -110,7 +112,7 @@ In PowerShell, set variables first: `$env:CURIO_RELEASES_DIR="./releases"`.
 | [`shop/`](shop) | The demo. React, TypeScript |
 | [`ops/`](ops) | Load tests, failure drills, metrics. k6, Prometheus, Grafana |
 
-There are 174 automated tests and 20 more in a real browser. They train every model on made-up data, check that Java and Python give the same lists, break things on purpose, and check accessibility. Every push runs them, along with security scans.
+There are 233 automated tests and 22 more in a real browser. They train every model on made-up data, check that Java and Python give the same lists, break things on purpose, and check accessibility. Every push runs them, along with security scans.
 
 ## Limits
 
