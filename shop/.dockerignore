@@ -1,0 +1,6 @@
+node_modules
+dist
+test-results
+playwright-report
+# This setting makes pnpm fetch its own Node, which the image already has.
+pnpm-workspace.yaml

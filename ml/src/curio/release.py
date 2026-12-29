@@ -10,6 +10,7 @@ from each model can be seen live and rolled back.
 
 from __future__ import annotations
 
+import copy
 import csv
 import hashlib
 import json
@@ -25,6 +26,7 @@ import torch
 
 from curio.config import REPO_ROOT
 from curio.dataset import Listings, Snapshot, Warehouse
+from curio.experiment import RunResult, World
 from curio.history import HISTORY_LENGTH, Examples
 from curio.models.collaborative import ACTION_WEIGHT, RelatedGroups
 from curio.models.ranker import FEATURES, Ranker
@@ -48,7 +50,7 @@ EXAMPLES = 24
 class Stage:
     version: str
     title: str
-    method: str  # the matching row in the results
+    method: str  # the matching row in the results, measured before the variety rule
     collaborative: bool = False
     two_tower: bool = False
     ranker: bool = False
@@ -59,7 +61,7 @@ STAGES = (
     Stage("2-collaborative", "Collaborative filtering", "group", collaborative=True),
     Stage("3-two-tower", "Two-tower", "match", collaborative=True, two_tower=True),
     Stage(
-        "4-ranker", "Two-tower + ranker", "served", collaborative=True, two_tower=True, ranker=True
+        "4-ranker", "Two-tower + ranker", "ranked", collaborative=True, two_tower=True, ranker=True
     ),
 )
 
@@ -77,6 +79,20 @@ class Parts:
     ranker: Ranker
     serving: ServingSettings
     catalogue: Catalogue
+
+
+def parts_of(world: World, result: RunResult) -> Parts:
+    return Parts(
+        listings=world.listings,
+        snapshot=result.snapshot,
+        snapshot_day=result.dates.ranker_end,
+        vectors=result.catalogue.vectors.cpu().numpy(),
+        related=result.related,
+        tower=result.tower,
+        ranker=result.ranker,
+        serving=result.settings.serving,
+        catalogue=result.catalogue,
+    )
 
 
 def build_releases(
@@ -242,9 +258,8 @@ def worked_examples(parts: Parts, stage: Stage, histories: Examples) -> list[dic
     ranked = None
     if stage.ranker:
         candidates, _ = gather(catalogue, batch, visitor, parts.serving)
-        ranked = rank_candidates(_copy_to_cpu(parts.ranker), catalogue, batch, candidates)[
-            0
-        ].numpy()
+        order, _ = rank_candidates(_copy_to_cpu(parts.ranker), catalogue, batch, candidates)
+        ranked = order.numpy()
     by_group, by_popular = sources.by_group.numpy(), sources.by_popular.numpy()
     if not stage.collaborative:
         by_group = by_group[:, :0]
@@ -274,9 +289,7 @@ def worked_examples(parts: Parts, stage: Stage, histories: Examples) -> list[dic
     return cases
 
 
-def _copy_to_cpu(model: torch.nn.Module) -> torch.nn.Module:
-    import copy
-
+def _copy_to_cpu[M: torch.nn.Module](model: M) -> M:
     return copy.deepcopy(model).cpu().eval()
 
 

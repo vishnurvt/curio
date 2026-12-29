@@ -43,6 +43,9 @@ class RankerSettings:
 
 
 class Ranker(nn.Module):
+    mean: Tensor
+    spread: Tensor
+
     def __init__(self, settings: RankerSettings) -> None:
         super().__init__()
         n = len(FEATURES)

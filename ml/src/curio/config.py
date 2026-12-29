@@ -43,7 +43,11 @@ class Paths:
         object.__setattr__(self, "raw", base / "raw")
         object.__setattr__(self, "prepared", base / "prepared")
         object.__setattr__(self, "models", base / "models")
-        object.__setattr__(self, "releases", self.root / "releases")
+        # The made-up releases are small and free to share, so they live in git.
+        made_up = self.name == "sample"
+        releases = self.root / "fixtures" / "releases" if made_up else self.root / "releases"
+        object.__setattr__(self, "releases", releases)
         object.__setattr__(self, "warehouse", base / "prepared" / "curio.duckdb")
         object.__setattr__(self, "tracking", base / "mlflow.db")
-        object.__setattr__(self, "results", self.root / "docs" / "results")
+        results = base / "results" if made_up else self.root / "docs" / "results"
+        object.__setattr__(self, "results", results)

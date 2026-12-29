@@ -16,7 +16,7 @@ def test_does_not_wait_while_cool():
 
 
 def test_rests_until_cool_enough():
-    step, slept = cooler([90, 86, 82, 80])
+    step, slept = cooler([90, 87, 84, 83])
     step()
     assert len(slept) == 3
     assert step.rested == 6.0

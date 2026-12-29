@@ -2,7 +2,7 @@
   "format": 1,
   "version": "3-two-tower",
   "title": "Two-tower",
-  "createdAt": "2026-12-29T06:58:10+00:00",
+  "createdAt": "2026-12-29T07:38:23+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
   "dim": 32,
@@ -47,8 +47,8 @@
       "bytes": 4996
     },
     "examples.json": {
-      "sha256": "5fc2a0b91eb8d3e2f3bb0f3e9e785b37323a1f47dddd3f4733b41b799a463df4",
-      "bytes": 39597
+      "sha256": "3cf58cbbcae56b34061f810a2cfc7624b7646ed4180fec1226ffc19ec56f5363",
+      "bytes": 39595
     },
     "freshness.npy": {
       "sha256": "0b9e46fef928952ea6a075e3cee58a3a6081e57e7cbb3f8cc1893c894eefe0aa",
@@ -87,16 +87,30 @@
       "bytes": 4996
     },
     "vectors.npy": {
-      "sha256": "c6c378cf6049dda5d5678787e3209db740fd36385ad98e78a44dc2414048c596",
+      "sha256": "a4a7c0ca6a3114f3d0dcfe3483954bf5a842a2911986c01dffaef27aad3f9203",
       "bytes": 155904
     },
     "visitor_tower.onnx": {
-      "sha256": "16990024feadccd913fe9d3275bc143e82ac2306417a45c2cf28d8a4f6e1e6b2",
+      "sha256": "112f9d67bf9f01a290db686c184061f69f1d240b7b46b51db5f71dcd2fa18a22",
       "bytes": 97970
     }
   },
-  "scores": {},
+  "scores": {
+    "recall@10": {
+      "value": 0.19214,
+      "low": 0.15783,
+      "high": 0.22768
+    },
+    "ndcg@10": {
+      "value": 0.08838,
+      "low": 0.07088,
+      "high": 0.10639
+    },
+    "coverage": 0.9762
+  },
   "source": {
-    "data": "made up"
+    "data": "sample",
+    "code": "84ca4ff193d3-modified",
+    "run": "a7eb569152e4487db4e552d9f95639d1"
   }
 }

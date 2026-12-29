@@ -2,7 +2,7 @@
   "format": 1,
   "version": "1-popular",
   "title": "Most popular",
-  "createdAt": "2026-12-29T06:57:58+00:00",
+  "createdAt": "2026-12-29T07:38:19+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
   "dim": 32,
@@ -75,8 +75,22 @@
       "bytes": 4996
     }
   },
-  "scores": {},
+  "scores": {
+    "recall@10": {
+      "value": 0.20344,
+      "low": 0.1673,
+      "high": 0.23981
+    },
+    "ndcg@10": {
+      "value": 0.11208,
+      "low": 0.08939,
+      "high": 0.13506
+    },
+    "coverage": 0.6664
+  },
   "source": {
-    "data": "made up"
+    "data": "sample",
+    "code": "84ca4ff193d3-modified",
+    "run": "a7eb569152e4487db4e552d9f95639d1"
   }
 }

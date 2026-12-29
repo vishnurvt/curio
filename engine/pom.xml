@@ -135,6 +135,9 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
           <argLine>@{argLine} ${vector.args}</argLine>
+          <environmentVariables>
+            <ORT_DISABLE_TELEMETRY>1</ORT_DISABLE_TELEMETRY>
+          </environmentVariables>
         </configuration>
       </plugin>
       <plugin>

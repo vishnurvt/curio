@@ -29,10 +29,10 @@ class Cooler:
 
     def __init__(
         self,
-        rest_above: int = 87,
-        resume_at: int = 80,
+        rest_above: int = 88,
+        resume_at: int = 83,
         every: int = 25,
-        longest_rest: float = 60.0,
+        longest_rest: float = 20.0,
         read: Callable[[], int | None] = gpu_temperature,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:

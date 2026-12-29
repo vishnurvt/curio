@@ -1,0 +1,109 @@
+"""Try one change at a time on the tuning days, and keep a table of what each did.
+
+    uv run --extra gpu python experiments/sweep.py towers
+    uv run --extra gpu python experiments/sweep.py ranker --tower data/mercari/models/tower.pt
+
+Results go to docs/results/tuning.json. Finished rows are skipped, so it can be stopped and resumed.
+The final test days are never touched here.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+import warnings
+from dataclasses import replace
+from pathlib import Path
+
+import torch
+
+from curio.config import Paths
+from curio.dataset import Warehouse
+from curio.experiment import TUNING, Settings, World, run, train_tower
+from curio.models.two_tower import TwoTower
+
+TOWERS: dict[str, dict] = {
+    "base": {},
+    "temperature 0.07": {"temperature": 0.07},
+    "temperature 0.035": {"temperature": 0.035},
+    "views count 0.1": {"view_weight": 0.1},
+    "views count 0.6": {"view_weight": 0.6},
+    "learning rate 4e-3": {"learning_rate": 4e-3},
+    "128 numbers per listing": {"dim": 128},
+    "16384 random listings": {"extra_negatives": 16384},
+    "6 passes": {"epochs": 6},
+}
+
+RANKER: dict[str, tuple[str, dict]] = {
+    "base": ("ranker", {}),
+    "ranker 128 wide": ("ranker", {"hidden": 128}),
+    "ranker 32 wide": ("ranker", {"hidden": 32}),
+    "ranker 16 passes": ("ranker", {"epochs": 16}),
+    "ranker no dropout": ("ranker", {"dropout": 0.0}),
+    "400 two-tower candidates": ("serving", {"match_candidates": 400}),
+    "100 two-tower candidates": ("serving", {"match_candidates": 100}),
+    "200 group candidates": ("serving", {"group_candidates": 200}),
+    "3 per group, 6 per brand": ("serving", {"max_per_group": 3, "max_per_brand": 6}),
+    "4 per group, 8 per brand": ("serving", {"max_per_group": 4, "max_per_brand": 8}),
+    "100 related groups": ("collaborative", {"neighbours": 100}),
+    "20 related groups": ("collaborative", {"neighbours": 20}),
+    "history decay 0.7": ("collaborative", {"recency_decay": 0.7}),
+    "history decay 0.95": ("collaborative", {"recency_decay": 0.95}),
+    "shrink 30": ("collaborative", {"shrink": 30.0}),
+    "shrink 3": ("collaborative", {"shrink": 3.0}),
+}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("part", choices=["towers", "ranker"])
+    parser.add_argument("--tower", type=Path, help="reuse a trained two-tower model")
+    parser.add_argument("--only", nargs="*", help="names of rows to run")
+    args = parser.parse_args()
+    warnings.filterwarnings("ignore")
+    torch.set_num_threads(2)
+    paths = Paths()
+    out = paths.results / "tuning.json"
+    table = json.loads(out.read_text("utf-8")) if out.exists() else {}
+    done = table.setdefault(args.part, {})
+    world, device = World.load(Warehouse(paths.warehouse)), torch.device("cuda")
+    base = Settings()
+
+    tower = None
+    if args.part == "ranker":
+        tower = TwoTower(world.listings.sizes, base.two_tower).to(device)
+        tower.load_state_dict(torch.load(args.tower))
+        tower.eval()
+
+    for name in args.only or (TOWERS if args.part == "towers" else RANKER):
+        if name in done:
+            continue
+        started = time.time()
+        if args.part == "towers":
+            settings = replace(base, two_tower=replace(base.two_tower, **TOWERS[name]))
+            model = train_tower(world, TUNING, settings, device)
+            paths.models.mkdir(parents=True, exist_ok=True)
+            torch.save(model.state_dict(), paths.models / f"tower-{name.replace(' ', '-')}.pt")
+        else:
+            part, change = RANKER[name]
+            settings = replace(base, **{part: replace(getattr(base, part), **change)})
+            assert tower is not None
+            model = tower
+        scores = run(world, TUNING, settings, device, tower=model, checks=False).scores
+        done[name] = {
+            **{
+                method: round(scores.estimate(method, "recall@10").value, 5)
+                for method in ("group", "match", "ranked", "served")
+            },
+            "match_recall@200": round(scores.estimate("match", "recall@200").value, 5),
+            "ranked_ndcg@10": round(scores.estimate("ranked", "ndcg@10").value, 5),
+            "minutes": round((time.time() - started) / 60, 1),
+        }
+        out.write_text(json.dumps(table, indent=2) + "\n", "utf-8", newline="\n")
+        print(name, done[name], flush=True)
+        torch.cuda.empty_cache()
+
+
+if __name__ == "__main__":
+    main()

@@ -146,11 +146,23 @@ def visitor_vectors(tower: VisitorTower, batch: Batch) -> Tensor:
 
 
 def _top(scores: Tensor, k: int, floor: float) -> tuple[Tensor, Tensor]:
-    """Best k positions; entries at or below the floor are marked -1."""
-    k = min(k, scores.shape[1])
-    # A stable sort, not topk: popularity has many ties, and earlier positions must win them.
-    values, index = torch.sort(scores, dim=1, descending=True, stable=True)
-    values, index = values[:, :k], index[:, :k]
+    """Best k positions; entries at or below the floor are marked -1.
+
+    Popularity has many ties, and earlier positions must win them. topk picks among ties at random,
+    so it fetches some spare entries. If those reach past the ties at place k, sorting just them
+    gives the exact answer. The few rows where they don't are sorted in full.
+    """
+    n = scores.shape[1]
+    k = min(k, n)
+    fetched = min(4 * k, n)
+    values, index = torch.topk(scores, fetched, dim=1)
+    unsure = values[:, k - 1] == values[:, -1] if fetched < n else None
+    index = index.sort(dim=1).values
+    values, order = torch.sort(scores.gather(1, index), dim=1, descending=True, stable=True)
+    values, index = values[:, :k], index.gather(1, order)[:, :k]
+    if unsure is not None and unsure.any():
+        whole = torch.sort(scores[unsure], dim=1, descending=True, stable=True)
+        values[unsure], index[unsure] = whole.values[:, :k], whole.indices[:, :k]
     index = torch.where(values > floor, index, torch.full_like(index, -1))
     return values, index
 

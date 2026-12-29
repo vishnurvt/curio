@@ -38,7 +38,6 @@ class TwoTowerSettings:
     weight_decay: float = 1e-5
     epochs: int = 3
     max_examples: int = 0  # 0 means all of them
-    title_buckets: int = TITLE_BUCKETS
     seed: int = 7
 
 
@@ -76,7 +75,7 @@ class ListingTower(nn.Module):
         super().__init__()
         self.feature_dropout = s.feature_dropout
         # Sparse: a step touches only the few words it saw, not the whole table.
-        self.title = nn.Embedding(s.title_buckets, s.title_dim, padding_idx=0, sparse=True)
+        self.title = nn.Embedding(TITLE_BUCKETS, s.title_dim, padding_idx=0, sparse=True)
         self.group = nn.Embedding(sizes["group"], 32, sparse=True)
         self.brand = nn.Embedding(sizes["brand"], 48, sparse=True)
         self.category = nn.Embedding(sizes["category"], 16)
@@ -222,7 +221,9 @@ def train_two_tower(
         np.where(examples.strong, 1.0, settings.view_weight).astype(np.float32)
     ).to(device)
 
-    sparse, decay, plain = [], [], []
+    sparse: list[Tensor] = []
+    decay: list[nn.Parameter] = []
+    plain: list[nn.Parameter] = []
     for module in (model.listing.title, model.listing.group, model.listing.brand):
         sparse.append(module.weight)
     for name, parameter in model.named_parameters():

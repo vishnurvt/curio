@@ -18,6 +18,9 @@ final class OnnxModel implements AutoCloseable {
     OnnxModel(Path path) throws OrtException {
         WindowsLibraries.check();
         environment = OrtEnvironment.getEnvironment();
+        // Nothing about this engine is reported to anyone. The Dockerfile also sets the matching
+        // environment variable, which takes effect before the library starts.
+        environment.setTelemetry(false);
         try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
             // Requests already run side by side, so each one stays on a single thread.
             options.setIntraOpNumThreads(1);

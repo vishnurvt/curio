@@ -7,3 +7,5 @@
 *.woff2 binary
 *.npy binary
 *.onnx binary
+# Checksums cover these files, so git must never touch a byte.
+/fixtures/releases/** -text
