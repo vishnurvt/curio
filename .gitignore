@@ -1,0 +1,35 @@
+# Data and trained models never go in the repo (see docs/DATA.md for the licence)
+/data/
+/releases/
+/mlruns/
+*.parquet
+*.duckdb
+*.duckdb.wal
+*.onnx
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Java
+target/
+
+# Node
+node_modules/
+dist/
+.vite/
+coverage/
+test-results/
+playwright-report/
+
+# Local settings and tools
+.env
+.tools/
+*.log
+.DS_Store
+.idea/
+.vscode/
