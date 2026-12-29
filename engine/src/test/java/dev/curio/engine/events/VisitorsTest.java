@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -99,7 +100,9 @@ class VisitorsTest extends EngineTest {
     void memoryAndDatabaseAgreeWhenOldListingsDropOut() {
         CurioProperties.Visitors small = new CurioProperties.Visitors(100, Duration.ofMinutes(5), 5);
         Visitors forgetful = new Visitors(
-                store, Clock.systemUTC(), new CurioProperties(properties.releases(), properties.serving(), small));
+                store,
+                Clock.systemUTC(),
+                new CurioProperties(properties.releases(), properties.serving(), small, properties.shop()));
         List<Long> items = items(9);
         Random random = new Random(8);
         for (int round = 0; round < 10; round++) {
@@ -147,14 +150,39 @@ class VisitorsTest extends EngineTest {
                 .containsExactly("2:1", "1:1");
     }
 
+    @Test
+    void dismissingWipesTheInterestUntilThereIsNewInterest() {
+        VisitorMemory memory = new VisitorMemory(5);
+        memory.apply(1, Action.LIKE, 1000);
+        memory.apply(2, Action.VIEW, 2000);
+        memory.apply(1, Action.DISMISS, 3000);
+        assertThat(shown(memory.snapshot(3000))).containsExactly("2:1", "1 dismissed");
+        memory.apply(1, Action.UNLIKE, 4000);
+        assertThat(shown(memory.snapshot(4000))).containsExactly("2:1", "1 dismissed");
+        memory.apply(1, Action.VIEW, 5000);
+        assertThat(shown(memory.snapshot(5000))).as("the old like stays gone").containsExactly("1:1", "2:1");
+    }
+
+    @Test
+    void forgettingAListingIsAsIfItWasNeverSeen() {
+        VisitorMemory memory = new VisitorMemory(5);
+        memory.apply(1, Action.LIKE, 1000);
+        memory.apply(1, Action.FORGET, 2000);
+        memory.apply(2, Action.DISMISS, 3000);
+        memory.apply(2, Action.FORGET, 4000);
+        memory.apply(3, Action.FORGET, 5000);
+        assertThat(shown(memory.snapshot(5000))).isEmpty();
+    }
+
     private void assertSame(UUID visitor) {
         assertThat(shown(visitors.history(visitor).history()))
                 .isEqualTo(shown(store.load(visitor, 500).snapshot(System.currentTimeMillis())));
     }
 
     private static List<String> shown(History history) {
-        return history.entries().stream()
-                .map(entry -> entry.itemId() + ":" + entry.strength())
+        return Stream.concat(
+                        history.entries().stream().map(entry -> entry.itemId() + ":" + entry.strength()),
+                        history.dismissed().stream().sorted().map(id -> id + " dismissed"))
                 .toList();
     }
 

@@ -1,11 +1,11 @@
 {
-  "format": 1,
+  "format": 2,
   "version": "4-ranker",
   "title": "Two-tower + ranker",
-  "createdAt": "2026-12-29T13:32:34+00:00",
+  "createdAt": "2026-12-29T18:00:02+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
-  "dim": 32,
+  "dim": 64,
   "historyLength": 20,
   "models": {
     "collaborative": true,
@@ -30,7 +30,12 @@
       5.0,
       5.0
     ],
-    "similarThreshold": 0.988
+    "similarThreshold": 0.9851,
+    "pageLength": 9,
+    "sharedInterests": 3,
+    "placesEach": 1,
+    "placesEachNew": 2,
+    "newVisitorBelow": 10
   },
   "features": [
     "visitor_match",
@@ -63,8 +68,8 @@
       "bytes": 4996
     },
     "examples.json": {
-      "sha256": "d9a512fc013fca19a458a639c4a7c2b2016c4c1474e1defcda34022cbedff228",
-      "bytes": 54587
+      "sha256": "2c345b97c8751084b5f748d0e16052eab972749e4b891dd5f281aae9b80538ce",
+      "bytes": 62637
     },
     "freshness.npy": {
       "sha256": "0b9e46fef928952ea6a075e3cee58a3a6081e57e7cbb3f8cc1893c894eefe0aa",
@@ -87,7 +92,7 @@
       "bytes": 4996
     },
     "ranker.onnx": {
-      "sha256": "8fec4aa37eb9c96084866a7ef020cef77c4e4ce83e368cfe6345e3e5df73688f",
+      "sha256": "32f0ccb1d2d58fffb3efedb7da2769d3c7d6dfc22114702ddcc6baff3ec9a7b1",
       "bytes": 17893
     },
     "related_index.npy": {
@@ -107,30 +112,105 @@
       "bytes": 4996
     },
     "vectors.npy": {
-      "sha256": "ff93cac7f9360f3cd6961188c36d35da73e680944ccbd2102fa92a9fd89393ef",
-      "bytes": 155904
+      "sha256": "db7eab85d9bef95e08a003813717ef3f4b80941fce92dbd332cd91e60bf0f1ff",
+      "bytes": 311680
     },
     "visitor_tower.onnx": {
-      "sha256": "2d4bf91815634e25c1548a65972a68ca44de21948a8caa92a50538493a24f3f1",
-      "bytes": 98143
+      "sha256": "35181340dfa21ffb4ce7a3f048f4f81df9d47afc92a504e46a5e3cbec4c8ab45",
+      "bytes": 106463
     }
   },
   "scores": {
     "recall@10": {
-      "value": 0.35274,
-      "low": 0.30838,
-      "high": 0.39642
+      "value": 0.34912,
+      "low": 0.30536,
+      "high": 0.39243
     },
     "ndcg@10": {
-      "value": 0.18009,
-      "low": 0.15455,
-      "high": 0.20565
+      "value": 0.17705,
+      "low": 0.15262,
+      "high": 0.20157
     },
-    "coverage": 0.9523
+    "coverage": 0.9532
+  },
+  "levelScores": {
+    "POPULAR": 0.03021,
+    "RELATED": 0.32725,
+    "MATCHED": 0.18323,
+    "RANKED": 0.34912
   },
   "source": {
     "data": "sample",
-    "code": "179f2bcd029f",
-    "run": "08a40048e4974c4e85e713ecede6fb7f"
+    "code": "b49034599b64",
+    "run": "8e0a07f39ede43299470e0aa59955fa8"
+  },
+  "pattern": {
+    "order": [
+      54,
+      11,
+      25,
+      56,
+      63,
+      37,
+      7,
+      35,
+      4,
+      32,
+      41,
+      44,
+      19,
+      55,
+      21,
+      34,
+      49,
+      20,
+      0,
+      39,
+      27,
+      51,
+      53,
+      40,
+      43,
+      33,
+      18,
+      59,
+      30,
+      29,
+      36,
+      28,
+      50,
+      3,
+      46,
+      16,
+      57,
+      14,
+      52,
+      2,
+      42,
+      6,
+      10,
+      13,
+      8,
+      62,
+      22,
+      38,
+      26,
+      31,
+      12,
+      58,
+      61,
+      17,
+      5,
+      60,
+      45,
+      47,
+      23,
+      24,
+      48,
+      1,
+      9,
+      15
+    ],
+    "fullAt": 0.2386
   }
 }

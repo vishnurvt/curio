@@ -21,6 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Loading, and above all: does Java give the same answers as Python? */
@@ -55,11 +56,11 @@ class ReleaseLoaderTest {
             for (WorkedExamples.Case example : examples.cases()) {
                 Recommender.Session session = recommender.open(history(example));
                 Recommender.Matches matches = session.match(new Cancellation());
-                int[] ranked = session.rank(matches, new Cancellation());
-                assertThat(ids(session.present(session.related(), 99)))
+                int[] ranked = session.rank(matches, new Cancellation()).places();
+                assertThat(ids(present(session, Level.RELATED, session.related())))
                         .isEqualTo(example.lists().get(Level.RELATED.name()));
-                same += samePlaces(ids(session.present(matches.places(), 99)), example, Level.MATCHED);
-                same += samePlaces(ids(session.present(ranked, 99)), example, Level.RANKED);
+                same += samePlaces(ids(present(session, Level.MATCHED, matches.places())), example, Level.MATCHED);
+                same += samePlaces(ids(present(session, Level.RANKED, ranked)), example, Level.RANKED);
                 total += example.lists().get(Level.MATCHED.name()).size()
                         + example.lists().get(Level.RANKED.name()).size();
             }
@@ -114,6 +115,16 @@ class ReleaseLoaderTest {
         Path folder = copy(Fixtures.POPULAR);
         edit(folder, manifest -> manifest.put("format", 99));
         assertRefused(folder, "format 99 is not supported");
+    }
+
+    @Test
+    void refusesAPatternThatDrawsANumberTwice() throws Exception {
+        Path folder = copy(Fixtures.TWO_TOWER);
+        edit(folder, manifest -> {
+            ArrayNode order = (ArrayNode) manifest.get("pattern").get("order");
+            order.set(0, order.get(1));
+        });
+        assertRefused(folder, "doesn't draw every number once");
     }
 
     @Test
@@ -192,6 +203,10 @@ class ReleaseLoaderTest {
             }
         }
         return same;
+    }
+
+    private static List<Pick> present(Recommender.Session session, Level level, int[] places) {
+        return session.present(level, places, 99, id -> true);
     }
 
     private static List<Long> ids(List<Pick> picks) {

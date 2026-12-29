@@ -75,6 +75,26 @@ class FailureTest extends EngineTest {
         }
     }
 
+    /** An explanation says what really happened, so it leaves out steps that didn't work. */
+    @Test
+    void explanationsFollowTheFallback() {
+        fault("RANK", "FAIL");
+        JsonNode matched = explained();
+        assertThat(matched.get("millis").get("rank").isNull()).isTrue();
+        assertThat(matched.get("sources").get("group").isNull()).isTrue();
+        assertThat(matched.get("signals")).isEmpty();
+        assertThat(matched.get("taste")).isNotEmpty();
+        fault("MATCH", "FAIL");
+        JsonNode related = explained();
+        assertThat(related.has("taste")).isFalse();
+        assertThat(related.get("sources").get("match").isNull()).isTrue();
+        assertThat(related.get("interests")).isEmpty();
+    }
+
+    private JsonNode explained() {
+        return get(visitor, "/v1/recommendations?limit=9&explain=true").body().get("explanation");
+    }
+
     @Test
     void rollingBackGoesToTheReleaseThatWasLiveBefore() {
         Reply back = activate("previous");

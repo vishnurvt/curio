@@ -64,22 +64,30 @@ public class EventStore {
     private static VisitorMemory load(JdbcClient jdbc, UUID visitorId, int limit) {
         VisitorMemory memory = new VisitorMemory(limit);
         jdbc.sql("""
-                        SELECT listing_id, liked, in_cart, last_at FROM (
+                        -- Dismissing or forgetting a listing (14, 15) wipes what came before it.
+                        WITH mine AS (
+                            SELECT listing_id, action, seq, happened_at,
+                                   coalesce(max(seq) FILTER (WHERE action IN (14, 15))
+                                       OVER (PARTITION BY listing_id), 0) AS wiped
+                            FROM visitor_event
+                            WHERE visitor_id = :visitor
+                        ), newest AS (
                             SELECT listing_id,
                                    coalesce(max(seq) FILTER (WHERE action = 2), 0)
                                        > coalesce(max(seq) FILTER (WHERE action = 12), 0) AS liked,
                                    coalesce(max(seq) FILTER (WHERE action = 3), 0)
                                        > coalesce(max(seq) FILTER (WHERE action = 13), 0) AS in_cart,
-                                   max(happened_at) FILTER (WHERE action < 10) AS last_at,
-                                   max(seq) FILTER (WHERE action < 10) AS last_seq
-                            FROM visitor_event
-                            WHERE visitor_id = :visitor
+                                   count(*) FILTER (WHERE action < 10) = 0 AS dismissed,
+                                   max(happened_at) FILTER (WHERE action < 10 OR action = 14) AS last_at,
+                                   max(seq) FILTER (WHERE action < 10 OR action = 14) AS last_seq
+                            FROM mine
+                            WHERE seq > wiped OR action = 14 AND seq = wiped
                             GROUP BY listing_id
-                            HAVING count(*) FILTER (WHERE action < 10) > 0
+                            HAVING count(*) FILTER (WHERE action < 10 OR action = 14) > 0
                             ORDER BY last_seq DESC
                             LIMIT :limit
-                        ) newest
-                        ORDER BY last_seq
+                        )
+                        SELECT listing_id, liked, in_cart, dismissed, last_at FROM newest ORDER BY last_seq
                         """)
                 .param("visitor", visitorId)
                 .param("limit", limit)
@@ -89,6 +97,7 @@ public class EventStore {
                             new VisitorMemory.Interest(
                                     row.getBoolean("liked"),
                                     row.getBoolean("in_cart"),
+                                    row.getBoolean("dismissed"),
                                     row.getTimestamp("last_at").getTime()));
                     return true;
                 })

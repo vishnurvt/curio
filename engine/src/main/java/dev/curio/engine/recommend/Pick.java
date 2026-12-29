@@ -9,7 +9,7 @@ public record Pick(long itemId, Reason reason) {
      */
     public record Reason(Type type, Long itemId) {
 
-        static final Reason POPULAR = new Reason(Type.POPULAR, null);
+        public static final Reason POPULAR = new Reason(Type.POPULAR, null);
         static final Reason POPULAR_IN_CATEGORY = new Reason(Type.POPULAR_IN_CATEGORY, null);
         static final Reason TASTE = new Reason(Type.TASTE, null);
     }

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -16,7 +17,8 @@ import org.springframework.validation.annotation.Validated;
 public record CurioProperties(
         @NotNull @Valid Releases releases,
         @NotNull @Valid Serving serving,
-        @NotNull @Valid Visitors visitors) {
+        @NotNull @Valid Visitors visitors,
+        @NotNull @Valid @DefaultValue Shop shop) {
 
     /**
      * @param folder where releases live, one folder per version
@@ -59,4 +61,7 @@ public record CurioProperties(
             @DefaultValue("100000") @Min(1) int keep,
             @DefaultValue("30m") Duration idle,
             @DefaultValue("500") @Min(1) int remember) {}
+
+    /** @param starters searches whose most popular result is offered to somebody who has just arrived */
+    public record Shop(@DefaultValue List<@NotBlank String> starters) {}
 }

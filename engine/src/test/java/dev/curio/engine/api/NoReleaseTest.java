@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
 
 /** Listings but no usable release: the engine still starts and still has something to show. */
 class NoReleaseTest extends EngineTest {
@@ -41,6 +42,19 @@ class NoReleaseTest extends EngineTest {
         assertThat(shown).hasSize(12);
 
         act(visitor, shown.get(0), "view");
-        assertThat(ids(recommend(visitor).body().get("items"))).hasSize(12).doesNotContain(shown.get(0));
+        act(visitor, shown.get(1), "dismiss");
+        assertThat(ids(recommend(visitor).body().get("items"))).hasSize(12).doesNotContain(shown.get(0), shown.get(1));
+    }
+
+    @Test
+    void listingsCanStillBeFoundButNotDrawn() {
+        UUID visitor = UUID.randomUUID();
+        JsonNode starters = get(visitor, "/v1/starters").body();
+        assertThat(starters.get("items")).hasSize(12);
+        assertThat(starters.get("items").get(0).has("pattern")).isFalse();
+        assertThat(get(visitor, "/v1/search?q=camera").body().get("total").asInt())
+                .isPositive();
+        JsonNode explained = get(visitor, "/v1/recommendations?explain=true").body();
+        assertThat(explained.has("explanation")).isFalse();
     }
 }

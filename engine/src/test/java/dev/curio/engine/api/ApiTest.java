@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.curio.engine.support.EngineTest;
 import dev.curio.engine.support.Fixtures;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -91,6 +93,155 @@ class ApiTest extends EngineTest {
     }
 
     @Test
+    void dismissedListingsNeverComeBackAndSayNothingAboutTaste() {
+        act(visitor, anItem(0), "view");
+        JsonNode before = recommend(visitor).body();
+        long unwanted = before.get("items").get(0).get("id").asLong();
+        assertThat(act(visitor, unwanted, "dismiss").status()).isEqualTo(201);
+        JsonNode after = recommend(visitor).body();
+        assertThat(ids(after.get("trail"))).isEqualTo(ids(before.get("trail")));
+        assertThat(ids(after.get("items"))).doesNotContain(unwanted);
+        for (String method : List.of("matched", "related", "popular")) {
+            assertThat(ids(with("method=" + method).get("items"))).doesNotContain(unwanted);
+        }
+    }
+
+    @Test
+    void aForgottenListingLeavesTheTrailAndMayBeSuggestedAgain() {
+        act(visitor, anItem(0), "like");
+        List<Long> before = ids(recommend(visitor).body().get("items"));
+        act(visitor, before.get(0), "like");
+        act(visitor, before.get(0), "forget");
+        JsonNode after = recommend(visitor).body();
+        assertThat(ids(after.get("trail"))).containsExactly(anItem(0));
+        assertThat(ids(after.get("items"))).isEqualTo(before);
+    }
+
+    @Test
+    void eachMethodAnswersFromItsOwnLevel() {
+        act(visitor, anItem(0), "view");
+        for (String method : List.of("ranked", "matched", "related", "popular")) {
+            JsonNode body = with("method=" + method);
+            assertThat(body.get("level").asString()).isEqualTo(method);
+            assertThat(body.get("fallback").asString()).as("nothing is broken").isEqualTo("none");
+            assertThat(body.get("items")).hasSize(12);
+        }
+    }
+
+    @Test
+    void explanationsAddUp() {
+        List<Long> seen = List.of(anItem(0), anItem(5), anItem(9), anItem(13));
+        seen.forEach(item -> act(visitor, item, "like"));
+        JsonNode body = with("limit=9&explain=true");
+        JsonNode explained = body.get("explanation");
+        assertThat(explained.get("taste"))
+                .hasSameSizeAs(body.get("items").get(0).get("pattern"));
+        long all = jdbc.sql("SELECT count(*) FROM listing WHERE in_catalogue")
+                .query(Long.class)
+                .single();
+        assertThat(explained.get("listings").asLong())
+                .as("sold ones are compared too, and left out later")
+                .isEqualTo(all);
+
+        int chosen = 0;
+        int shown = 0;
+        for (JsonNode interest : explained.get("interests")) {
+            assertThat(seen).contains(interest.get("itemId").asLong());
+            chosen += interest.get("chosen").asInt();
+            shown += interest.get("shown").asInt();
+        }
+        assertThat(chosen).isEqualTo(4);
+        assertThat(shown).isEqualTo(9);
+        for (int i = 0; i < Math.min(3, explained.get("interests").size()); i++) {
+            assertThat(explained.get("interests").get(i).get("shown").asInt())
+                    .as("the newest interests are all on the page")
+                    .isPositive();
+        }
+
+        JsonNode sources = explained.get("sources");
+        int most = sources.get("match").asInt()
+                + sources.get("group").asInt()
+                + sources.get("popular").asInt();
+        assertThat(sources.get("together").asInt())
+                .isBetween(sources.get("match").asInt(), most);
+        for (JsonNode item : body.get("items")) {
+            assertThat(item.get("rankedPlace").asInt())
+                    .as("the best one always leads")
+                    .isBetween(
+                            body.get("items").get(0).get("rankedPlace").asInt(),
+                            sources.get("together").asInt());
+            assertThat(item.get("tastePlace").asInt())
+                    .isBetween(1, explained.get("listings").asInt());
+            double last = 1.001;
+            for (JsonNode alike : item.get("alike")) {
+                assertThat(seen).contains(alike.get("itemId").asLong());
+                assertThat(alike.get("score").asDouble()).isLessThanOrEqualTo(last);
+                last = alike.get("score").asDouble();
+            }
+        }
+        assertThat(explained.get("millis").get("compare").asDouble()).isPositive();
+        assertThat(explained.get("testScores")).hasSize(4);
+    }
+
+    /** Asking how the list came about must not change the list. */
+    @Test
+    void explainingChangesNothing() {
+        act(visitor, anItem(0), "view");
+        act(visitor, anItem(7), "like");
+        for (String method : List.of("ranked", "matched", "related", "popular")) {
+            JsonNode plain = with("method=" + method);
+            assertThat(plain.has("explanation")).isFalse();
+            assertThat(plain.get("items").get(0).has("alike")).isFalse();
+            assertThat(ids(with("explain=true&method=" + method).get("items"))).isEqualTo(ids(plain.get("items")));
+        }
+    }
+
+    @Test
+    void tasteOnlyPicksAreInOrderOfTaste() {
+        act(visitor, anItem(0), "view");
+        int last = 0;
+        for (JsonNode item : with("method=matched&explain=true").get("items")) {
+            assertThat(item.get("tastePlace").asInt()).isGreaterThanOrEqualTo(last);
+            last = item.get("tastePlace").asInt();
+        }
+    }
+
+    @Test
+    void searchFindsListingsByName() {
+        String name = get(visitor, "/v1/items?limit=1")
+                .body()
+                .get("items")
+                .get(0)
+                .get("name")
+                .asString();
+        String query = URLEncoder.encode(name, StandardCharsets.UTF_8);
+        JsonNode found = get(visitor, "/v1/search?q=" + query).body();
+        assertThat(found.get("total").asInt()).isPositive();
+        assertThat(found.get("items").get(0).get("name").asString()).isEqualToIgnoringCase(name);
+        assertThat(found.get("items").get(0).get("pattern")).hasSize(64);
+        assertThat(get(visitor, "/v1/search?q=nothingiscalledthis").body().get("items"))
+                .isEmpty();
+    }
+
+    @Test
+    void startersAreDifferentThingsForSale() {
+        JsonNode body = get(visitor, "/v1/starters").body();
+        assertThat(body.get("listings").asInt())
+                .isEqualTo(allPages("popular", null).size());
+        assertThat(ids(body.get("items"))).hasSize(12).doesNotHaveDuplicates();
+        long first = ids(body.get("items")).get(0);
+        manage("/sold", "{\"id\":" + first + "}");
+        JsonNode after = get(visitor, "/v1/starters").body();
+        assertThat(ids(after.get("items"))).hasSize(12).doesNotContain(first);
+        assertThat(after.get("listings").asInt()).isEqualTo(body.get("listings").asInt() - 1);
+    }
+
+    private JsonNode with(String options) {
+        String path = "/v1/recommendations?" + (options.contains("limit=") ? "" : "limit=12&") + options;
+        return get(visitor, path).body();
+    }
+
+    @Test
     void visitorsDoNotAffectEachOther() {
         act(visitor, anItem(0), "view");
         assertThat(recommend(UUID.randomUUID()).body().get("trail")).isEmpty();
@@ -163,6 +314,9 @@ class ApiTest extends EngineTest {
         "/v1/recommendations?limit=0, 400",
         "/v1/recommendations?limit=1000, 400",
         "/v1/recommendations?limit=many, 400",
+        "/v1/recommendations?method=magic, 400",
+        "/v1/search, 400",
+        "/v1/search?q=a&limit=0, 400",
         "/v1/items?sort=random, 400",
         "/v1/items?cursor=nonsense, 400",
         "/v1/items?cursor=TmFOfDE, 400",

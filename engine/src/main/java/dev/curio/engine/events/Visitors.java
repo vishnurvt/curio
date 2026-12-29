@@ -73,7 +73,7 @@ public class Visitors {
         try {
             isNew = store.save(eventId, visitorId, itemId, action, now);
             VisitorMemory memory = slot.memory;
-            if (isNew && memory != null && memory.canApply(itemId)) {
+            if (isNew && memory != null && memory.canApply(itemId, action)) {
                 synchronized (memory) {
                     memory.apply(itemId, action, now.toEpochMilli());
                 }

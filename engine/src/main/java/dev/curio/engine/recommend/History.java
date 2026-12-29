@@ -1,13 +1,15 @@
 package dev.curio.engine.recommend;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * What a visitor did recently, newest first, one entry per listing.
  *
  * @param entries at most as many as the engine remembers; a model reads only the newest few
+ * @param dismissed listings the visitor said are not for them: never suggested, and no sign of taste
  */
-public record History(List<Entry> entries) {
+public record History(List<Entry> entries, Set<Long> dismissed) {
 
     public static final History EMPTY = new History(List.of());
 
@@ -31,6 +33,16 @@ public record History(List<Entry> entries) {
 
     public History {
         entries = List.copyOf(entries);
+        dismissed = Set.copyOf(dismissed);
+    }
+
+    public History(List<Entry> entries) {
+        this(entries, Set.of());
+    }
+
+    /** Whether the visitor already knows this listing, so there is no point in suggesting it. */
+    public boolean knows(long itemId) {
+        return dismissed.contains(itemId) || entries.stream().anyMatch(entry -> entry.itemId() == itemId);
     }
 
     public boolean isEmpty() {

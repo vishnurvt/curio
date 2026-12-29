@@ -1,11 +1,11 @@
 {
-  "format": 1,
+  "format": 2,
   "version": "1-popular",
   "title": "Most popular",
-  "createdAt": "2026-12-29T13:32:28+00:00",
+  "createdAt": "2026-12-29T17:59:56+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
-  "dim": 32,
+  "dim": 64,
   "historyLength": 20,
   "models": {
     "collaborative": false,
@@ -30,7 +30,12 @@
       5.0,
       5.0
     ],
-    "similarThreshold": 0.988
+    "similarThreshold": 0.9851,
+    "pageLength": 9,
+    "sharedInterests": 3,
+    "placesEach": 1,
+    "placesEachNew": 2,
+    "newVisitorBelow": 10
   },
   "features": [],
   "files": {
@@ -47,7 +52,7 @@
       "bytes": 4996
     },
     "examples.json": {
-      "sha256": "8900e2f355a22040a0412edd1c2575b9fc1d4d64a51c05149194ffa6501d7b15",
+      "sha256": "d4d06319c290b5aa39255eaaf353a7333786f5e34872560a5d1c8958a162b4f9",
       "bytes": 30049
     },
     "freshness.npy": {
@@ -88,9 +93,12 @@
     },
     "coverage": 0.7025
   },
+  "levelScores": {
+    "POPULAR": 0.03021
+  },
   "source": {
     "data": "sample",
-    "code": "179f2bcd029f",
-    "run": "08a40048e4974c4e85e713ecede6fb7f"
+    "code": "b49034599b64",
+    "run": "8e0a07f39ede43299470e0aa59955fa8"
   }
 }

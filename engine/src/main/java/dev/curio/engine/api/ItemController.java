@@ -2,8 +2,10 @@ package dev.curio.engine.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import dev.curio.engine.CurioProperties;
 import dev.curio.engine.catalog.Listing;
 import dev.curio.engine.catalog.ListingDirectory;
+import dev.curio.engine.catalog.ListingSearch;
 import dev.curio.engine.catalog.ListingStore;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -16,25 +18,57 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Browsing for the demo shop. The engine itself doesn't need any of this. */
+/** Finding listings without recommendations. The engine itself doesn't need any of this. */
 @RestController
 @RequestMapping("/v1")
 class ItemController {
 
     private static final int MOST = 60;
+    private static final int LONGEST_SEARCH = 100;
+    private static final int STARTERS = 12;
     private static final Pattern CATEGORY = Pattern.compile("[a-z0-9-]{1,80}");
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record PageResponse(List<Listing> items, String nextCursor) {}
+    record PageResponse(List<Card> items, String nextCursor) {}
 
-    record ItemResponse(@JsonUnwrapped Listing listing, boolean sold) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ItemResponse(@JsonUnwrapped Listing listing, int[] pattern, boolean sold) {}
+
+    /** @param total how many listings match, of which `items` are the first few */
+    record SearchResponse(List<Card> items, int total) {}
+
+    /** @param listings how many listings are for sale in the whole shop */
+    record StartersResponse(List<Card> items, long listings) {}
 
     private final ListingStore store;
     private final ListingDirectory listings;
+    private final Patterns patterns;
+    private final CurioProperties.Shop shop;
 
-    ItemController(ListingStore store, ListingDirectory listings) {
+    ItemController(ListingStore store, ListingDirectory listings, Patterns patterns, CurioProperties properties) {
         this.store = store;
         this.listings = listings;
+        this.patterns = patterns;
+        this.shop = properties.shop();
+    }
+
+    /** Runs on every pause in typing, so it is answered from memory. */
+    @GetMapping("/search")
+    SearchResponse search(@RequestParam("q") String text, @RequestParam(defaultValue = "12") int limit) {
+        if (limit < 1 || limit > MOST) {
+            throw new Problems.BadRequestException("limit must be between 1 and " + MOST + ".");
+        }
+        if (text.length() > LONGEST_SEARCH) {
+            throw new Problems.BadRequestException("That search is too long.");
+        }
+        ListingSearch.Found found = listings.search(text, limit);
+        return new SearchResponse(patterns.cards(found.listings()), found.total());
+    }
+
+    /** A few different things to begin with, for somebody who doesn't know what to search for. */
+    @GetMapping("/starters")
+    StartersResponse starters() {
+        return new StartersResponse(patterns.cards(listings.starters(shop.starters(), STARTERS)), listings.available());
     }
 
     @GetMapping("/items")
@@ -50,7 +84,7 @@ class ItemController {
             throw new Problems.BadRequestException("That isn't a category.");
         }
         ListingStore.Page page = store.page(category, sort(sort), decode(cursor), limit);
-        return new PageResponse(page.listings(), encode(page.next()));
+        return new PageResponse(patterns.cards(page.listings()), encode(page.next()));
     }
 
     @GetMapping("/items/{id}")
@@ -59,7 +93,7 @@ class ItemController {
         if (listing == null) {
             throw new Problems.NotFoundException("There is no item " + id + ".");
         }
-        return new ItemResponse(listing, listings.isSold(id));
+        return new ItemResponse(listing, patterns.of(List.of(id)).get(id), listings.isSold(id));
     }
 
     @GetMapping("/categories")

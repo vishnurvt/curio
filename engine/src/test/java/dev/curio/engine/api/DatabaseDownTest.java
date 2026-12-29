@@ -41,6 +41,11 @@ class DatabaseDownTest extends EngineTest {
             assertThat(stranger.body().get("historyComplete").asBoolean()).isFalse();
             assertThat(stranger.body().get("items")).hasSize(12);
 
+            assertThat(get(known, "/v1/search?q=camera").body().get("total").asInt())
+                    .as("search is answered from memory")
+                    .isPositive();
+            assertThat(get(known, "/v1/starters").body().get("items")).hasSize(12);
+
             Instant tried = Instant.now();
             Reply lost = act(known, item, "like");
             assertThat(lost.status()).isEqualTo(503);

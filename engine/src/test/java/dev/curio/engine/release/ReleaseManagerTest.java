@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -101,7 +102,8 @@ class ReleaseManagerTest {
         CurioProperties properties = new CurioProperties(
                 new CurioProperties.Releases(folder.toString(), stateFile.toString()),
                 new CurioProperties.Serving(Duration.ofSeconds(1), Duration.ofSeconds(1), 1, 1, false),
-                new CurioProperties.Visitors(1, Duration.ofMinutes(1), 1));
+                new CurioProperties.Visitors(1, Duration.ofMinutes(1), 1),
+                new CurioProperties.Shop(List.of()));
         return new ReleaseManager(properties, new ReleaseLoader(json), json);
     }
 

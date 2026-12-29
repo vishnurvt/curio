@@ -68,6 +68,21 @@ curio:
   serving:
     faults-enabled: ${CURIO_FAULTS_ENABLED:false}
   visitors: {}
+  shop:
+    # Recognisable and unlike each other. Searches that find nothing are skipped.
+    starters:
+      - yashica
+      - warhammer
+      - pyrex
+      - charizard
+      - barbie dolls
+      - typewriter
+      - lego star wars building
+      - squishmallow stuffed
+      - brooch jewelry
+      - hot wheels
+      - teapot serving
+      - baseball card sports
 
 logging:
   level:

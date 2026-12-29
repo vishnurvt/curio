@@ -5,7 +5,8 @@ import java.util.BitSet;
 
 /**
  * A visitor's history as one release sees it: positions in its listing table. Listings the release
- * doesn't know are left out. Models read the newest entries, but everything seen is hidden.
+ * doesn't know are left out. Models read the newest entries, but everything seen or dismissed is
+ * hidden.
  */
 final class KnownHistory {
 
@@ -13,6 +14,7 @@ final class KnownHistory {
     private final int[] strengths;
     private final int[] ages;
     private final int size;
+    private final int met;
     private final BitSet seen;
 
     KnownHistory(History history, ItemTable items, int historyLength) {
@@ -21,12 +23,14 @@ final class KnownHistory {
         ages = new int[historyLength];
         seen = new BitSet(items.size());
         int used = 0;
+        int known = 0;
         for (History.Entry entry : history.entries()) {
             int place = items.placeOf(entry.itemId());
             if (place == ItemTable.UNKNOWN) {
                 continue;
             }
             seen.set(place);
+            known++;
             if (used < historyLength) {
                 places[used] = place;
                 strengths[used] = entry.strength();
@@ -35,10 +39,22 @@ final class KnownHistory {
             }
         }
         size = used;
+        met = known;
+        for (long id : history.dismissed()) {
+            int place = items.placeOf(id);
+            if (place != ItemTable.UNKNOWN) {
+                seen.set(place);
+            }
+        }
     }
 
     int size() {
         return size;
+    }
+
+    /** Every listing the visitor showed interest in, including those too old for the models to read. */
+    int met() {
+        return met;
     }
 
     boolean isEmpty() {

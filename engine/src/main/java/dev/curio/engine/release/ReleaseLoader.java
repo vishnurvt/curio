@@ -19,12 +19,14 @@ import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -144,6 +146,9 @@ public class ReleaseLoader {
         if (manifest.models() == null || manifest.serving() == null || manifest.files() == null) {
             throw new InvalidReleaseException("the manifest is incomplete");
         }
+        if (manifest.models().twoTower() && !drawsEveryNumberOnce(manifest)) {
+            throw new InvalidReleaseException("the dot pattern doesn't draw every number once");
+        }
         if (manifest.models().ranker() && !manifest.models().twoTower()) {
             throw new InvalidReleaseException("a ranker needs the two-tower model");
         }
@@ -151,6 +156,15 @@ public class ReleaseLoader {
             throw new InvalidReleaseException("the folder name and the version don't match");
         }
         return manifest;
+    }
+
+    private static boolean drawsEveryNumberOnce(Manifest manifest) {
+        Manifest.Pattern pattern = manifest.pattern();
+        return pattern != null
+                && pattern.fullAt() > 0
+                && Arrays.equals(
+                        IntStream.of(pattern.order()).sorted().toArray(),
+                        IntStream.range(0, manifest.dim()).toArray());
     }
 
     private void checkFiles(Path folder, Manifest manifest) throws IOException {
@@ -235,15 +249,24 @@ public class ReleaseLoader {
                         .toList());
                 Recommender.Session session = recommender.open(history);
                 int length = Integer.MAX_VALUE;
-                compare(i, Level.RELATED, example, session.present(session.related(), length));
+                compare(
+                        i,
+                        Level.RELATED,
+                        example,
+                        session.present(Level.RELATED, session.related(), length, id -> true));
                 if (recommender.bestLevel() == Level.RELATED) {
                     continue;
                 }
                 Recommender.Matches matches = session.match(never);
                 compareVectors(i, example.visitor(), matches.visitor());
-                compare(i, Level.MATCHED, example, session.present(matches.places(), length));
+                compare(
+                        i,
+                        Level.MATCHED,
+                        example,
+                        session.present(Level.MATCHED, matches.places(), length, id -> true));
                 if (recommender.bestLevel() == Level.RANKED) {
-                    compare(i, Level.RANKED, example, session.present(session.rank(matches, never), length));
+                    int[] ranked = session.rank(matches, never).places();
+                    compare(i, Level.RANKED, example, session.present(Level.RANKED, ranked, length, id -> true));
                 }
             }
         }

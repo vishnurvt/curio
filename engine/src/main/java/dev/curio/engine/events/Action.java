@@ -14,7 +14,11 @@ public enum Action {
     /** Takes back a like. */
     UNLIKE(12),
     /** Takes back an add to cart. */
-    REMOVE_FROM_CART(13);
+    REMOVE_FROM_CART(13),
+    /** Not for me: never suggest it again, and don't read anything into it. */
+    DISMISS(14),
+    /** Takes the listing out of the trail, as if the visitor had never met it. */
+    FORGET(15);
 
     private final short code;
 
