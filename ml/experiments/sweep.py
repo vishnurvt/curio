@@ -1,7 +1,8 @@
 """Try one change at a time on the tuning days, and keep a table of what each did.
 
     uv run --extra gpu python experiments/sweep.py towers
-    uv run --extra gpu python experiments/sweep.py ranker --tower data/mercari/models/tower.pt
+    uv run --extra gpu python experiments/sweep.py ranker --tower data/mercari/models/tower-base.pt
+    uv run --extra gpu python experiments/sweep.py page --tower data/mercari/models/tower-base.pt
 
 Results go to docs/results/tuning.json and tuning.md. Finished rows are skipped, so it can be stopped and resumed.
 The final test days are never touched here.
@@ -13,14 +14,25 @@ import argparse
 import json
 import time
 import warnings
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from curio.config import Paths
 from curio.dataset import Warehouse
-from curio.experiment import TUNING, Settings, World, run, train_tower
+from curio.experiment import (
+    TUNING,
+    Scores,
+    Settings,
+    World,
+    make_yardsticks,
+    run,
+    score,
+    train_tower,
+)
+from curio.metrics import compare
 from curio.models.collaborative import CollaborativeSettings
 from curio.models.two_tower import TwoTower
 from curio.models.yardsticks import YardstickSettings
@@ -71,11 +83,20 @@ RANKER: dict[str, tuple[str, dict]] = {
 }
 
 
+# Places on the first page promised to each of the three newest interests, for shoppers who have met
+# fewer than ten listings and for everybody else.
+PAGE: dict[str, tuple[int, int]] = {
+    "1 and 1": (1, 1),
+    "2 and 1": (2, 1),
+    "3 and 1": (3, 1),
+    "3 and 3": (3, 3),
+}
+
 COLUMNS = {
     "match_recall@200": "Two-tower, first 200",
     "match": "Two-tower",
     "ranked": "+ ranker",
-    "served": "+ variety rule",
+    "varied": "+ variety rule",
     "group": "Collaborative",
     "item_to_item": "Item-to-item",
     "title": "Title matching",
@@ -94,6 +115,10 @@ CHOSEN = """
 - **History decay 0.5.** What somebody just looked at says far more than what they saw before. This
   mostly helps the simple methods, and they should be compared at their best. Item-to-item keeps
   0.85, which suits it better.
+- **2 places per interest for new shoppers and 1 for others.** Showing all of
+  somebody's interests is worth some accuracy to us, up to about one point of Recall@10. This costs
+  0.7, and for new shoppers the loss can't be told from zero. A third place would cost them three
+  times as much.
 - **Everything else stays as it was.** The other changes are too small to tell from noise, so there
   is no reason to prefer them.
 """
@@ -118,12 +143,72 @@ def page(table: dict) -> str:
             cells = [f"{row[c] * 100:.1f}" if c in row else "" for c in COLUMNS]
             shown = "Starting point" if name == "base" else name
             lines.append(f"| {shown} | " + " | ".join(cells) + " |")
+    if table.get("page"):
+        lines += [
+            "",
+            "## Sharing the first page",
+            "",
+            "Somebody who likes three different things can get a page about only one of them. This rule "
+            "promises each of the three newest interests some of the first nine places. The first number "
+            "is for shoppers who have met fewer than ten listings, the second for everybody else. "
+            "Changes are in points of Recall@10 against the variety rule alone, with 95% intervals. The "
+            "last column is how many of those interests show up on the first page.",
+            "",
+            "| Places per interest | All shoppers | Under ten listings met | Interests shown |",
+            "|---|---:|---:|---:|",
+        ]
+        for name, row in table["page"].items():
+            cells = [
+                "{:+.2f} ({:+.2f} to {:+.2f})".format(
+                    *(100 * row[who][k] for k in ("value", "low", "high"))
+                )
+                for who in ("all", "new")
+            ]
+            shown = f"{row['shown_before']:.0%} → {row['shown']:.0%}"
+            lines.append(f"| {name} | " + " | ".join(cells) + f" | {shown} |")
     return "\n".join(lines) + "\n" + CHOSEN
+
+
+def page_row(scores: Scores) -> dict:
+    """What sharing the page costs, and what it shows for that."""
+    new = np.flatnonzero(scores.seen < ServingSettings().new_visitor_below)
+    rows = {"all": np.arange(len(scores.seen)), "new": new}
+    changes = {}
+    for who, chosen in rows.items():
+        change = compare(
+            scores.metric("served", "recall@10", chosen),
+            scores.metric("varied", "recall@10", chosen),
+            scores.shopper[chosen],
+        )
+        changes[who] = {name: round(value, 5) for name, value in asdict(change).items()}
+    return {
+        **changes,
+        "shown_before": round(float(np.nanmean(scores.interests_shown["varied"])), 4),
+        "shown": round(float(np.nanmean(scores.interests_shown["served"])), 4),
+    }
+
+
+def try_pages(world: World, tower: TwoTower, device: torch.device) -> dict:
+    """One trained model, scored once for every way of sharing the page."""
+    settings = Settings()
+    result = run(world, TUNING, settings, device, tower=tower, checks=False)
+    yardsticks = make_yardsticks(world, result.snapshot, settings, device)
+    rows = {}
+    for name, (new, each) in PAGE.items():
+        serving = replace(settings.serving, places_each_new=new, places_each=each)
+        rows[name] = page_row(
+            score(
+                result.catalogue, result.lookup, tower, result.ranker, result.questions,
+                replace(settings, serving=serving), yardsticks,
+            )
+        )  # fmt: skip
+        print(name, rows[name], flush=True)
+    return rows
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("part", choices=["towers", "ranker"])
+    parser.add_argument("part", choices=["towers", "ranker", "page"])
     parser.add_argument("--tower", type=Path, help="reuse a trained two-tower model")
     parser.add_argument("--only", nargs="*", help="names of rows to run")
     args = parser.parse_args()
@@ -137,10 +222,15 @@ def main() -> None:
     base = START
 
     tower = None
-    if args.part == "ranker":
+    if args.part != "towers":
         tower = TwoTower(world.listings.sizes, base.two_tower).to(device)
         tower.load_state_dict(torch.load(args.tower))
         tower.eval()
+    if args.part == "page":
+        done.update(try_pages(world, tower, device))
+        out.write_text(json.dumps(table, indent=2) + "\n", "utf-8", newline="\n")
+        out.with_suffix(".md").write_text(page(table), "utf-8", newline="\n")
+        return
 
     for name in args.only or (TOWERS if args.part == "towers" else RANKER):
         if name in done:
@@ -174,7 +264,7 @@ def main() -> None:
         done[name] = {
             **{
                 method: round(scores.estimate(method, "recall@10").value, 5)
-                for method in ("group", "item_to_item", "title", "match", "ranked", "served")
+                for method in ("group", "item_to_item", "title", "match", "ranked", "varied")
             },
             "match_recall@200": round(scores.estimate("match", "recall@200").value, 5),
             "ranked_ndcg@10": round(scores.estimate("ranked", "ndcg@10").value, 5),

@@ -7,7 +7,18 @@ from curio.history import HISTORY_LENGTH, build_examples
 from curio.metrics import NOT_FOUND
 from curio.models.collaborative import CollaborativeSettings, fit_related_groups
 from curio.models.two_tower import TwoTower, TwoTowerSettings, log_ages, train_two_tower
-from curio.recommend import ServingSettings, _top, gather, spread_out, visitor_vectors
+from curio.recommend import (
+    ServingSettings,
+    _top,
+    find_interests,
+    gather,
+    interest_of,
+    lay_out,
+    rank_candidates,
+    share_page,
+    spread_out,
+    visitor_vectors,
+)
 
 
 def test_personal_methods_beat_popularity(trained):
@@ -84,6 +95,69 @@ def test_variety_rule():
     # Skipped listings come back when there is nothing else to fill the list with.
     rule = ServingSettings(list_length=4, max_per_group=1, max_per_brand=9)
     assert list(spread_out(np.array([0, 1, 2]), group, brand, rule)) == [0, 1, 2]
+
+
+def test_a_history_is_sorted_into_interests():
+    """Two dolls and a train, then a lens. The newest thing always starts interest 0."""
+    alike = np.array(
+        [[1.0, 0.1, 0.8, 0.2], [0.1, 1.0, 0.1, 0.1], [0.8, 0.1, 1.0, 0.6], [0.2, 0.1, 0.6, 1.0]]
+    )
+    # The last one is close to the third, but not to the listing that started the interest.
+    assert find_interests(alike, 0.5) == [0, 1, 0, 2]
+    assert find_interests(alike[:0, :0], 0.5) == []
+
+
+def test_every_new_interest_gets_its_places():
+    rule = ServingSettings(page_length=6, shared_interests=3, places_each=1, places_each_new=2)
+    everything_first = [0] * 8 + [1, 1, 1, 2, 3]
+    # Best first until the places left are only just enough: two for interest 1, one for interest 2,
+    # which has nothing more to show. Interest 3 is not among the newest three.
+    assert share_page(everything_first, 3, rule)[:6] == [0, 1, 2, 8, 9, 11]
+    assert share_page(everything_first, 50, rule)[:6] == [0, 1, 2, 3, 8, 11]
+    for seen in (3, 50):
+        assert sorted(share_page(everything_first, seen, rule)) == list(range(13))
+    # Nothing to share out: the order stays as the ranker had it.
+    assert share_page([0] * 9, 3, rule) == list(range(9))
+    assert share_page([], 3, rule) == []
+
+
+def test_sharing_moves_nothing_when_the_page_is_already_fair():
+    rule = ServingSettings(page_length=6)
+    assert share_page([0, 1, 2, 0, 1, 2, 0], 3, rule) == list(range(7))
+
+
+def test_the_page_keeps_the_variety_rule():
+    group = np.array([7, 7, 7, 8, 9, 9])
+    brand = np.array([1, 1, 1, 2, 3, 3])
+    rule = ServingSettings(list_length=4, page_length=3, max_per_group=1, places_each=1)
+    shown = lay_out(np.arange(6), np.array([0, 0, 0, 0, 1, 1]), 50, group, brand, rule)
+    assert shown == [0, 3, 4, 1]
+
+
+def test_no_interest_is_missing_from_the_first_page(trained):
+    _, result = trained
+    shown = result.scores.interests_shown
+    several = ~np.isnan(shown["served"])
+    assert several.any()
+    assert (shown["served"][several] == 1).all()
+    assert shown["varied"][several].mean() < 1
+
+
+def test_a_listing_belongs_to_the_interest_it_is_most_like(trained):
+    _, result = trained
+    asked = result.questions.take(np.arange(16))
+    batch = result.lookup.batch(asked)
+    visitor = visitor_vectors(result.tower.visitor, batch)
+    candidates, _ = gather(result.catalogue, batch, visitor, result.settings.serving)
+    order, _ = rank_candidates(result.ranker, result.catalogue, batch, candidates)
+    got = interest_of(result.catalogue, batch, order, 0.6)
+    vectors, past = result.catalogue.vectors.numpy(), batch.vectors.numpy()
+    for row in range(16):
+        own = past[row][: int(batch.used[row].sum())]
+        interests = find_interests(own @ own.T, 0.6)
+        for slot in np.flatnonzero(order[row].numpy() >= 0)[::9]:
+            alike = own @ vectors[order[row, slot]]
+            assert got[row, slot] == interests[int(alike.argmax())]
 
 
 def test_empty_slots_change_nothing():

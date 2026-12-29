@@ -12,11 +12,12 @@ the engine only reads the ones its release knows, which are the only ones the sh
 2. Drop anything the visitor has already met.
 3. Score what is left with the ranker.
 4. Limit repeats of one brand or product group near the top.
+5. Keep places on the first page for each thing the visitor is currently interested in.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import torch
@@ -40,6 +41,13 @@ class ServingSettings:
     list_length: int = 48
     max_per_group: int = 3
     max_per_brand: int = 6
+    # The first page. Each of the visitor's newest interests is promised some of its places: more
+    # for a new visitor, whose few choices are all we know, than for one with a long history.
+    page_length: int = 9
+    shared_interests: int = 3
+    places_each: int = 1
+    places_each_new: int = 2
+    new_visitor_below: int = 10  # listings met
 
 
 @dataclass
@@ -298,6 +306,93 @@ def spread_out(
         brands[b] = brands.get(b, 0) + 1
         chosen.append(place)
     return chosen + skipped[: settings.list_length - len(chosen)]
+
+
+def similar_threshold(vectors: np.ndarray, share: float = 0.995, seed: int = 5) -> float:
+    """How alike two listings must be before we call them similar.
+
+    Set so that only 1 in 200 random pairs would pass.
+    """
+    rng = np.random.default_rng(seed)
+    a, b = rng.integers(0, len(vectors), (2, 200_000))
+    alike = np.einsum("ij,ij->i", vectors[a], vectors[b])[a != b]
+    return round(float(np.quantile(alike, share)), 4)
+
+
+def find_interests(alike: np.ndarray, threshold: float) -> list[int]:
+    """Sort a history into interests. `alike` compares its listings with each other, newest first.
+
+    Going from newest to oldest, a listing joins the first interest whose newest listing it is
+    similar to, or else starts one. So interest 0 is always the one the visitor touched last.
+    """
+    firsts: list[int] = []
+    interests = []
+    for slot in range(len(alike)):
+        matching = (i for i, first in enumerate(firsts) if alike[slot, first] >= threshold)
+        interest = next(matching, len(firsts))
+        if interest == len(firsts):
+            firsts.append(slot)
+        interests.append(interest)
+    return interests
+
+
+@torch.no_grad()
+def interest_of(catalogue: Catalogue, batch: Batch, place: Tensor, threshold: float) -> np.ndarray:
+    """The interest each listing in `place` belongs to: that of the history listing it is most like."""
+    among = (batch.vectors @ batch.vectors.transpose(1, 2)).cpu().numpy()
+    alike = catalogue.vectors[place.clamp(min=0)] @ batch.vectors.transpose(1, 2)
+    closest = alike.masked_fill(~batch.used[:, None, :], -torch.inf).argmax(2).cpu().numpy()
+    out = np.zeros_like(closest)
+    for row, used in enumerate(batch.used.sum(1).tolist()):
+        if used:
+            interests = np.array(find_interests(among[row, :used, :used], threshold))
+            out[row] = interests[closest[row]]
+    return out
+
+
+def share_page(interest: list[int], seen: int, settings: ServingSettings) -> list[int]:
+    """Give each of the newest interests its promised places on the first page.
+
+    `interest` belongs to a list that is already in order. Returns the new order as positions in that
+    list. The best remaining listing always goes next, until the places left are only just enough to
+    keep the promises. A visitor with a single interest gets the list as it was.
+    """
+    places = settings.places_each_new if seen < settings.new_visitor_below else settings.places_each
+    waiting: dict[int, int] = {}  # interest -> places still promised to it
+    for one in interest:
+        if one < settings.shared_interests:
+            waiting[one] = min(waiting.get(one, 0) + 1, places)
+    rest = list(range(len(interest)))
+    page: list[int] = []
+    while rest and len(page) < settings.page_length:
+        left = settings.page_length - len(page)
+        tight = sum(waiting.values()) >= left
+        slot = (
+            next((s for s in rest if waiting.get(interest[s], 0) > 0), rest[0])
+            if tight
+            else rest[0]
+        )
+        rest.remove(slot)
+        page.append(slot)
+        if waiting.get(interest[slot], 0) > 0:
+            waiting[interest[slot]] -= 1
+    return page + rest
+
+
+def lay_out(
+    order: np.ndarray,
+    interest: np.ndarray,
+    seen: int,
+    group: np.ndarray,
+    brand: np.ndarray,
+    settings: ServingSettings,
+) -> list[int]:
+    """The list as the shop shows it: variety first, then a first page shared between interests."""
+    whole = replace(settings, list_length=len(order))
+    varied = spread_out(order, group, brand, whole)
+    of = dict(zip(order.tolist(), interest.tolist(), strict=True))
+    shared = share_page([of[place] for place in varied], seen, settings)
+    return [varied[slot] for slot in shared[: settings.list_length]]
 
 
 class HistoryLookup:

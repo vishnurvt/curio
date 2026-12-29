@@ -11,7 +11,7 @@ from curio.experiment import METHODS, YARDSTICKS, RunResult, Scores
 from curio.metrics import Estimate
 
 KEY = "recall@10"
-LADDER = ("popular", "popular_in_category", "group", "match", "ranked", "served")
+LADDER = ("popular", "popular_in_category", "group", "match", "ranked", "varied", "served")
 DETAIL = ("popular", "group", "title", "match", "ranked", "served")  # columns of the breakdowns
 # The trained models against the best simple ones.
 CHECKS = (("item_to_item", "match"), ("title", "match"), ("title", "served"))
@@ -118,7 +118,12 @@ def report(summary: dict) -> str:
                 "",
             ]
             if summary["run"] == "tuning"
-            else []
+            else [
+                "**These days were scored twice.** The first time was before the shared page existed. "
+                "That rule was then chosen on the tuning days, and this run was repeated once to "
+                "measure it. No other setting changed in between.",
+                "",
+            ]
         ),
         "**The question.** Given what a shopper did before they first met a listing, would we have "
         "suggested it? The right answer is a listing they then liked, carted, offered on or bought. "
@@ -168,8 +173,12 @@ def report(summary: dict) -> str:
     lines += [
         "",
         f"The candidate step found the right listing {facts['candidates_found']:.1%} of the time, "
-        "which is the most the ranker could ever reach. The variety rule gives up some of the score "
-        "on purpose, so that one brand or product can't fill the page.",
+        "which is the most the ranker could ever reach. The last two steps give up some of the score on "
+        "purpose. The variety rule keeps one brand or product from filling the page. The shared page "
+        "keeps places for each of the shopper's three newest interests. Of those with anything to "
+        f"suggest, {facts['interests_shown_served']:.0%} show up among the first "
+        f"{summary['settings']['serving']['page_length']} listings, against "
+        f"{facts['interests_shown_varied']:.0%} without it.",
         "",
         "## By length of history",
         "",

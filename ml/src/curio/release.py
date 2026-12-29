@@ -37,7 +37,10 @@ from curio.recommend import (
     ServingSettings,
     ask_sources,
     gather,
+    interest_of,
+    lay_out,
     rank_candidates,
+    similar_threshold,
     spread_out,
     visitor_vectors,
 )  # fmt: skip
@@ -116,7 +119,7 @@ def build_releases(
             export_visitor_tower(parts.tower.visitor, draft / "visitor_tower.onnx")
         if stage.ranker:
             export_ranker(parts.ranker, draft / "ranker.onnx")
-        cases = worked_examples(parts, stage, histories)
+        cases = worked_examples(parts, stage, histories, threshold)
         (draft / "examples.json").write_text(json.dumps({"cases": cases}), "utf-8", newline="\n")
         manifest = _manifest(draft, parts, stage, threshold, scores.get(stage.method, {}), source)
         (draft / "manifest.json").write_text(json.dumps(manifest, indent=2), "utf-8", newline="\n")
@@ -182,23 +185,17 @@ def _manifest(
             "popularityWeight": parts.catalogue.collaborative.popularity_weight,
             "actionWeights": ACTION_WEIGHT.tolist(),
             "similarThreshold": threshold,
+            "pageLength": serving.page_length,
+            "sharedInterests": serving.shared_interests,
+            "placesEach": serving.places_each,
+            "placesEachNew": serving.places_each_new,
+            "newVisitorBelow": serving.new_visitor_below,
         },
         "features": list(FEATURES) if stage.ranker else [],
         "files": files,
         "scores": scores,
         "source": source,
     }
-
-
-def similar_threshold(vectors: np.ndarray, share: float = 0.995, seed: int = 5) -> float:
-    """How alike two listings must be before we tell a visitor they are similar.
-
-    Set so that only 1 in 200 random pairs would pass.
-    """
-    rng = np.random.default_rng(seed)
-    a, b = rng.integers(0, len(vectors), (2, 200_000))
-    alike = np.einsum("ij,ij->i", vectors[a], vectors[b])[a != b]
-    return round(float(np.quantile(alike, share)), 4)
 
 
 def example_histories(parts: Parts, count: int = EXAMPLES, seed: int = 21) -> Examples:
@@ -241,7 +238,9 @@ def example_histories(parts: Parts, count: int = EXAMPLES, seed: int = 21) -> Ex
 
 
 @torch.no_grad()
-def worked_examples(parts: Parts, stage: Stage, histories: Examples) -> list[dict]:
+def worked_examples(
+    parts: Parts, stage: Stage, histories: Examples, threshold: float
+) -> list[dict]:
     """Known answers for one stage, worked out on the processor, as the engine will."""
     cpu = torch.device("cpu")
     catalogue = Catalogue(
@@ -265,21 +264,32 @@ def worked_examples(parts: Parts, stage: Stage, histories: Examples) -> list[dic
         real = real[np.sort(np.unique(real, return_index=True)[1])]
         return [int(ids[p]) for p in spread_out(real, group, brand, parts.serving)]
 
+    def shared(order: torch.Tensor) -> list[list[int]]:
+        interest = interest_of(catalogue, batch, order, threshold)
+        lists = []
+        for row, places in enumerate(order.numpy()):
+            real = places >= 0
+            seen = int(histories.seen[row])
+            page = lay_out(places[real], interest[row][real], seen, group, brand, parts.serving)
+            lists.append([int(ids[p]) for p in page])
+        return lists
+
+    matched = shared(sources.by_match) if stage.two_tower else None
     ranked = None
     if stage.ranker:
         candidates, _ = gather(catalogue, batch, visitor, parts.serving)
         order, _ = rank_candidates(_copy_to_cpu(parts.ranker), catalogue, batch, candidates)
-        ranked = order.numpy()
+        ranked = shared(order)
     by_group, by_popular = sources.by_group.numpy(), sources.by_popular.numpy()
     if not stage.collaborative:
         by_group = by_group[:, :0]
     cases = []
     for row in range(len(histories)):
         lists = {"RELATED": shown(np.r_[by_group[row], by_popular[row]])}
-        if stage.two_tower:
-            lists["MATCHED"] = shown(sources.by_match[row].numpy())
+        if matched is not None:
+            lists["MATCHED"] = matched[row]
         if ranked is not None:
-            lists["RANKED"] = shown(ranked[row])
+            lists["RANKED"] = ranked[row]
         cases.append(
             {
                 "history": _entries(parts, histories, row),

@@ -48,7 +48,10 @@ from curio.recommend import (
     features,
     full_rank,
     gather,
+    interest_of,
+    lay_out,
     rank_candidates,
+    similar_threshold,
     spread_out,
     visitor_vectors,
 )  # fmt: skip
@@ -62,7 +65,8 @@ METHODS = {
     "title": "Title matching, no training",
     "match": "Two-tower",
     "ranked": "Two-tower + ranker",
-    "served": "Two-tower + ranker + variety rule",
+    "varied": "Two-tower + ranker + variety rule",
+    "served": "Two-tower + ranker + variety rule + shared page",
 }
 
 
@@ -244,6 +248,9 @@ class Scores:
     lists: dict[str, np.ndarray]
     candidate_rank: np.ndarray
     catalogue_size: int
+    # How many of the newest interests got a place on the first page, for each rule. Not a number
+    # where the shopper had only one.
+    interests_shown: dict[str, np.ndarray]
 
     def metric(self, method: str, name: str, rows: np.ndarray | None = None) -> np.ndarray:
         kind, k = name.split("@")
@@ -280,6 +287,8 @@ def score(
     lists: dict[str, list[np.ndarray]] = {m: [] for m in METHODS}
     candidate_rank = []
     group, brand = catalogue.group.cpu().numpy(), catalogue.brand.cpu().numpy()
+    threshold = similar_threshold(catalogue.vectors.cpu().numpy())
+    interests_shown: dict[str, list[float]] = {"varied": [], "served": []}
     length = settings.serving.list_length
     target_place = lookup.place[ex.target]
     cool = _cooler(catalogue.device)
@@ -308,13 +317,22 @@ def score(
         order_np, goal_np = order.cpu().numpy(), target_place[index]
         ranks["ranked"].append(_place_in(order_np, goal_np))
         lists["ranked"].append(order_np[:, :length])
-        served = np.full((len(index), length), -1, np.int64)
+        interest = interest_of(catalogue, batch, order, threshold)
+        found = {m: np.full((len(index), length), -1, np.int64) for m in ("varied", "served")}
         for row in range(len(index)):
-            real = order_np[row][order_np[row] >= 0]
-            places = spread_out(real, group, brand, settings.serving)
-            served[row, : len(places)] = places
-        ranks["served"].append(_place_in(served, goal_np))
-        lists["served"].append(served)
+            real = order_np[row] >= 0
+            places, of = order_np[row][real], interest[row][real]
+            varied = spread_out(places, group, brand, settings.serving)
+            served = lay_out(places, of, int(part.seen[row]), group, brand, settings.serving)
+            by_place = dict(zip(places.tolist(), of.tolist(), strict=True))
+            for method, listed in (("varied", varied), ("served", served)):
+                found[method][row, : len(listed)] = listed
+                interests_shown[method].append(
+                    _interests_on_page([by_place[p] for p in listed], of, settings.serving)
+                )
+        for method, filled in found.items():
+            ranks[method].append(_place_in(filled, goal_np))
+            lists[method].append(filled)
         candidate_rank.append(_place_in(candidates.place.cpu().numpy(), goal_np))
     return Scores(
         shopper=ex.shopper,
@@ -324,7 +342,16 @@ def score(
         lists={m: np.concatenate(r) for m, r in lists.items()},
         candidate_rank=np.concatenate(candidate_rank),
         catalogue_size=len(catalogue),
+        interests_shown={m: np.array(shares) for m, shares in interests_shown.items()},
     )
+
+
+def _interests_on_page(shown: list[int], among: np.ndarray, serving: ServingSettings) -> float:
+    """Share of the newest interests with a listing on the first page, out of those that could."""
+    possible = {int(i) for i in np.unique(among) if i < serving.shared_interests}
+    if len(possible) < 2:
+        return float("nan")
+    return len(possible & set(shown[: serving.page_length])) / len(possible)
 
 
 @dataclass
@@ -426,6 +453,10 @@ def run(
         "without_history": float((questions.seen == 0).mean()),
         "candidates_found": float(per_shopper(found, with_history.shopper)[1].mean()),
         "chance": 10 / len(snapshot.items),
+        **{
+            f"interests_shown_{rule}": float(np.nanmean(shares))
+            for rule, shares in scores.interests_shown.items()
+        },
         **reach(world, ranker_end, scored_end, snapshot.items),
     }
     new_scores = None
