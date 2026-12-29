@@ -20,7 +20,7 @@ pnpm dev          # http://localhost:5173
 | `pnpm build` | Checks types and builds                                                       |
 | `pnpm e2e`   | Real browser tests against `docker compose up`, on a desktop and a phone size |
 
-The browser tests also cover keyboard use, contrast and other accessibility rules, widths from 320 to 1440 pixels, reduced motion, a broken ranker and a rollback. Those last two need `CURIO_FAULTS_ENABLED=true`.
+The browser tests also cover keyboard use, contrast and other accessibility rules, widths from 320 to 1440 pixels, reduced motion, a broken ranker and a rollback. Those last two need the engine to run with `CURIO_FAULTS_ENABLED=true` and are skipped otherwise.
 
 ## Design
 

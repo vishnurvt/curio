@@ -9,6 +9,10 @@ async function set(request: APIRequestContext, endpoint: string, data: object) {
 }
 
 test.beforeEach(async ({ request, page }) => {
+  // CI always turns this on, so there it must fail instead of being skipped.
+  const faults = await request.get(`${ADMIN}/faults`);
+  const off = !process.env.CI && !faults.ok();
+  test.skip(off, "start the engine with CURIO_FAULTS_ENABLED=true to run this");
   await set(request, "faults", { step: "RANK", mode: "NONE" });
   await set(request, "releases", { version: "3-two-tower" });
   await set(request, "releases", { version: "4-ranker" });
