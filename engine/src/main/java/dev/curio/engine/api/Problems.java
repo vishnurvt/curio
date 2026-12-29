@@ -39,12 +39,16 @@ class Problems extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, problem.getMessage());
     }
 
-    /** The database is unreachable or refused. Nothing was saved, and saying so lets callers retry. */
+    /**
+     * The database is unreachable, slow or refused. An event may have been saved just before that, so
+     * callers should send it again with the same id.
+     */
     @ExceptionHandler
     ResponseEntity<ProblemDetail> databaseDown(DataAccessException problem) {
         log.warn("Database problem: {}", problem.getMessage());
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.SERVICE_UNAVAILABLE, "The database can't be reached right now. Nothing was saved.");
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "The database can't be reached right now. Try again with the same event id.");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                 .header("Retry-After", "2")
                 .body(detail);

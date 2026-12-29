@@ -14,11 +14,11 @@ class CircuitBreakerTest {
     @Test
     void staysClosedForTheOddFailure() {
         for (int i = 0; i < 50; i++) {
-            assertThat(breaker.allow()).isTrue();
+            long pass = allowed();
             if (i % 5 == 0) {
-                breaker.failed();
+                breaker.failed(pass);
             } else {
-                breaker.succeeded();
+                breaker.succeeded(pass);
             }
         }
         assertThat(breaker.state()).isEqualTo(CircuitBreaker.State.CLOSED);
@@ -27,8 +27,7 @@ class CircuitBreakerTest {
     @Test
     void doesNotJudgeOnTooFewCalls() {
         for (int i = 0; i < 3; i++) {
-            breaker.allow();
-            breaker.failed();
+            breaker.failed(allowed());
         }
         assertThat(breaker.state()).isEqualTo(CircuitBreaker.State.CLOSED);
     }
@@ -36,42 +35,64 @@ class CircuitBreakerTest {
     @Test
     void opensThenLetsOneCallThroughAndRecovers() {
         open();
-        assertThat(breaker.allow()).isFalse();
+        refused();
         now.addAndGet(100);
-        assertThat(breaker.allow()).isTrue();
-        assertThat(breaker.allow()).as("only one trial at a time").isFalse();
-        breaker.succeeded();
+        long trial = allowed();
+        refused(); // only one trial at a time
+        breaker.succeeded(trial);
         assertThat(breaker.state()).isEqualTo(CircuitBreaker.State.CLOSED);
-        assertThat(breaker.allow()).isTrue();
+        allowed();
     }
 
     @Test
     void aFailedTrialStartsThePauseAgain() {
         open();
         now.addAndGet(100);
-        assertThat(breaker.allow()).isTrue();
-        breaker.failed();
-        assertThat(breaker.allow()).isFalse();
+        breaker.failed(allowed());
+        refused();
         now.addAndGet(99);
-        assertThat(breaker.allow()).isFalse();
+        refused();
         now.addAndGet(1);
-        assertThat(breaker.allow()).isTrue();
+        allowed();
     }
 
     @Test
     void aTrialThatNeverRanFreesItsPlace() {
         open();
         now.addAndGet(100);
-        assertThat(breaker.allow()).isTrue();
-        breaker.skipped();
-        assertThat(breaker.allow()).isTrue();
+        breaker.skipped(allowed());
+        allowed();
+    }
+
+    @Test
+    void lateResultsFromBeforeThePauseAreIgnored() {
+        long late = allowed();
+        open();
+        now.addAndGet(100);
+        long trial = allowed();
+        breaker.succeeded(late);
+        breaker.failed(late);
+        breaker.skipped(late);
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
+        refused(); // the trial still holds its place
+        breaker.succeeded(trial);
+        assertThat(breaker.state()).isEqualTo(CircuitBreaker.State.CLOSED);
     }
 
     private void open() {
         for (int i = 0; i < 4; i++) {
-            assertThat(breaker.allow()).isTrue();
-            breaker.failed();
+            breaker.failed(allowed());
         }
         assertThat(breaker.state()).isEqualTo(CircuitBreaker.State.OPEN);
+    }
+
+    private long allowed() {
+        long pass = breaker.allow();
+        assertThat(pass).isNotEqualTo(CircuitBreaker.REFUSED);
+        return pass;
+    }
+
+    private void refused() {
+        assertThat(breaker.allow()).isEqualTo(CircuitBreaker.REFUSED);
     }
 }

@@ -114,6 +114,7 @@ class FailureTest extends EngineTest {
 
     @Test
     void switchingUnderLoadLosesNoRequest() throws Exception {
+        String errorsBefore = errors();
         AtomicBoolean stop = new AtomicBoolean();
         AtomicInteger answered = new AtomicInteger();
         ExecutorService shoppers = Executors.newFixedThreadPool(8);
@@ -147,6 +148,40 @@ class FailureTest extends EngineTest {
             assertThat(result.get()).isEmpty();
         }
         assertThat(answered.get()).isGreaterThan(100);
+        assertThat(errors()).as("no model was used after it was freed").isEqualTo(errorsBefore);
+    }
+
+    /** Far more requests than there is room for, while every model call hangs. */
+    @Test
+    void tooManyRequestsAtOnceGetSimplerAnswersStraightAway() throws Exception {
+        fault("MATCH", "SLOW");
+        ExecutorService crowd = Executors.newFixedThreadPool(100);
+        try {
+            List<Future<Reply>> replies = new ArrayList<>();
+            for (int i = 0; i < 100; i++) {
+                replies.add(crowd.submit(() -> recommend(visitor)));
+            }
+            int overloaded = 0;
+            for (Future<Reply> future : replies) {
+                Reply reply = future.get();
+                assertThat(reply.status()).isEqualTo(200);
+                assertThat(reply.body().get("items")).hasSize(12);
+                overloaded += reply.body().get("fallback").asString().equals("overloaded") ? 1 : 0;
+            }
+            assertThat(overloaded).isPositive();
+        } finally {
+            crowd.shutdownNow();
+        }
+    }
+
+    private String errors() {
+        return manage("/prometheus")
+                .text()
+                .lines()
+                .filter(line -> line.startsWith("curio_step_failures_total") && line.contains("reason=\"error\""))
+                .sorted()
+                .toList()
+                .toString();
     }
 
     private Reply activate(String version) {

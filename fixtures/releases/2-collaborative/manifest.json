@@ -2,7 +2,7 @@
   "format": 1,
   "version": "2-collaborative",
   "title": "Collaborative filtering",
-  "createdAt": "2026-12-29T07:38:19+00:00",
+  "createdAt": "2026-12-29T09:40:42+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
   "dim": 32,
@@ -47,8 +47,8 @@
       "bytes": 4996
     },
     "examples.json": {
-      "sha256": "8b1aaee2216f6b628e7910d5e65bf3adf8f683471544a46708bec3669c6f7fc3",
-      "bytes": 23392
+      "sha256": "d2af938639877383d8723b735110cb5448533c9b1af23fa4fd76947dd0c730f1",
+      "bytes": 30049
     },
     "freshness.npy": {
       "sha256": "0b9e46fef928952ea6a075e3cee58a3a6081e57e7cbb3f8cc1893c894eefe0aa",
@@ -89,20 +89,20 @@
   },
   "scores": {
     "recall@10": {
-      "value": 0.32973,
-      "low": 0.28829,
-      "high": 0.37312
+      "value": 0.33206,
+      "low": 0.29089,
+      "high": 0.37602
     },
     "ndcg@10": {
-      "value": 0.192,
-      "low": 0.16372,
-      "high": 0.22161
+      "value": 0.19368,
+      "low": 0.16567,
+      "high": 0.22359
     },
     "coverage": 0.9795
   },
   "source": {
     "data": "sample",
-    "code": "84ca4ff193d3-modified",
-    "run": "a7eb569152e4487db4e552d9f95639d1"
+    "code": "dff3dac3bea7",
+    "run": "46610211684c4e2982bae17b6681a835"
   }
 }

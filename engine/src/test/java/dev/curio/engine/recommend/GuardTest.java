@@ -7,6 +7,7 @@ import dev.curio.engine.recommend.Guard.Failure;
 import dev.curio.engine.recommend.Guard.StepFailedException;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -77,6 +78,27 @@ class GuardTest {
         }
         assertThat(guard.breaker().state()).isEqualTo(CircuitBreaker.State.CLOSED);
         release.countDown();
+    }
+
+    @Test
+    void doesNotBlameTheStepForTimeSpentInTheQueue() throws Exception {
+        ThreadPoolExecutor queueing = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            queueing.submit(() -> {
+                release.await();
+                return null;
+            });
+            CircuitBreaker breaker = new CircuitBreaker(10, 4, 0.5, Duration.ofMinutes(1), System::nanoTime);
+            Guard guard = new Guard(queueing, Duration.ofMillis(5), breaker);
+            for (int i = 0; i < 12; i++) {
+                assertThat(failureOf(guard, cancellation -> "x")).isEqualTo(Failure.BUSY);
+            }
+            assertThat(breaker.state()).isEqualTo(CircuitBreaker.State.CLOSED);
+        } finally {
+            release.countDown();
+            queueing.shutdownNow();
+        }
     }
 
     private Guard guard(long limitMillis) {

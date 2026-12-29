@@ -2,7 +2,12 @@ package dev.curio.engine.events;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.curio.engine.CurioProperties;
+import dev.curio.engine.recommend.History;
 import dev.curio.engine.support.EngineTest;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Random;
 import java.util.UUID;
@@ -25,6 +30,9 @@ class VisitorsTest extends EngineTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private CurioProperties properties;
 
     @Test
     void memoryAndDatabaseAgreeAfterAnySequence() {
@@ -71,6 +79,50 @@ class VisitorsTest extends EngineTest {
         assertSame(visitor);
     }
 
+    /** The first reply was lost after the save, so the caller sends the same event again. */
+    @Test
+    void aRepeatedEventIsInMemoryOnceItIsConfirmed() {
+        long item = items(1).get(0);
+        UUID visitor = UUID.randomUUID();
+        assertThat(visitors.history(visitor).history().entries()).isEmpty();
+        UUID event = UUID.randomUUID();
+        store.save(event, visitor, item, Action.LIKE, Instant.now());
+
+        assertThat(visitors.record(event, visitor, item, Action.LIKE)).isFalse();
+        assertThat(visitors.history(visitor).history().entries())
+                .extracting(entry -> entry.itemId() + ":" + entry.strength())
+                .containsExactly(item + ":2");
+    }
+
+    /** Engines remember 500 listings each. Here it is 5, so that old ones drop out all the time. */
+    @Test
+    void memoryAndDatabaseAgreeWhenOldListingsDropOut() {
+        CurioProperties.Visitors small = new CurioProperties.Visitors(100, Duration.ofMinutes(5), 5);
+        Visitors forgetful = new Visitors(
+                store, Clock.systemUTC(), new CurioProperties(properties.releases(), properties.serving(), small));
+        List<Long> items = items(9);
+        Random random = new Random(8);
+        for (int round = 0; round < 10; round++) {
+            UUID visitor = UUID.randomUUID();
+            forgetful.history(visitor);
+            for (int step = 0; step < 60; step++) {
+                forgetful.record(
+                        UUID.randomUUID(), visitor, pick(items, random), pick(List.of(Action.values()), random));
+                assertThat(shown(forgetful.history(visitor).history()))
+                        .isEqualTo(shown(store.load(visitor, 5).snapshot(System.currentTimeMillis())));
+            }
+        }
+    }
+
+    @Test
+    void forgettingLeavesNothingBehind() {
+        UUID visitor = UUID.randomUUID();
+        visitors.record(UUID.randomUUID(), visitor, items(1).get(0), Action.VIEW);
+        visitors.forget(visitor);
+        assertThat(visitors.history(visitor).history().entries()).isEmpty();
+        assertSame(visitor);
+    }
+
     @Test
     void onlyTheNewestListingsAreRemembered() {
         VisitorMemory memory = new VisitorMemory(3);
@@ -95,15 +147,15 @@ class VisitorsTest extends EngineTest {
                 .containsExactly("2:1", "1:1");
     }
 
-    /** Both are read at the same moment, so the ages can be compared too. */
     private void assertSame(UUID visitor) {
-        long now = System.currentTimeMillis() + 5_000_000;
-        VisitorMemory saved = store.load(visitor, 500);
-        assertThat(visitors.history(visitor).history().entries())
-                .extracting(entry -> entry.itemId() + ":" + entry.strength())
-                .isEqualTo(saved.snapshot(now).entries().stream()
-                        .map(entry -> entry.itemId() + ":" + entry.strength())
-                        .toList());
+        assertThat(shown(visitors.history(visitor).history()))
+                .isEqualTo(shown(store.load(visitor, 500).snapshot(System.currentTimeMillis())));
+    }
+
+    private static List<String> shown(History history) {
+        return history.entries().stream()
+                .map(entry -> entry.itemId() + ":" + entry.strength())
+                .toList();
     }
 
     private List<Long> items(int count) {

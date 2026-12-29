@@ -35,7 +35,14 @@ final class VisitorMemory {
         trim();
     }
 
-    /** Safe to apply twice, which can happen when a visitor is loaded while their event is being saved. */
+    /**
+     * False when only the database knows enough: the memory is full and has no entry for this listing,
+     * so an older like may have been trimmed away.
+     */
+    boolean canApply(long itemId) {
+        return byItem.size() < limit || byItem.containsKey(itemId);
+    }
+
     void apply(long itemId, Action action, long atMillis) {
         Interest known = byItem.get(itemId);
         if (action.takesBack()) {

@@ -106,7 +106,7 @@ public class RecommendationService {
             String version = lease.release().version();
             Recommender recommender = lease.recommender();
             if (!room.tryAcquire()) {
-                return new Answer(version, Level.POPULAR, Fallback.OVERLOADED, recommender.popular(limit));
+                return new Answer(version, Level.POPULAR, Fallback.OVERLOADED, recommender.popular(history, limit));
             }
             try {
                 return answer(lease.release(), recommender, history, limit);
@@ -121,10 +121,10 @@ public class RecommendationService {
         Recommender.Session session = recommender.open(history);
         if (session.isBlank()) {
             // Nothing is broken here: a new visitor simply has no history yet.
-            return new Answer(version, Level.POPULAR, Fallback.NONE, recommender.popular(limit));
+            return new Answer(version, Level.POPULAR, Fallback.NONE, recommender.popular(history, limit));
         }
         if (recommender.bestLevel() == Level.RELATED) {
-            return related(version, recommender, session, limit, Fallback.NONE);
+            return related(version, recommender, session, history, limit, Fallback.NONE);
         }
         Recommender.Matches matches;
         try {
@@ -134,7 +134,7 @@ public class RecommendationService {
             }));
         } catch (StepFailedException problem) {
             note("match", problem);
-            return related(version, recommender, session, limit, Fallback.MODELS_UNAVAILABLE);
+            return related(version, recommender, session, history, limit, reason(problem, Fallback.MODELS_UNAVAILABLE));
         }
         if (recommender.bestLevel() == Level.MATCHED) {
             return new Answer(version, Level.MATCHED, Fallback.NONE, session.present(matches.places(), limit));
@@ -148,16 +148,28 @@ public class RecommendationService {
         } catch (StepFailedException problem) {
             note("rank", problem);
             return new Answer(
-                    version, Level.MATCHED, Fallback.RANKER_UNAVAILABLE, session.present(matches.places(), limit));
+                    version,
+                    Level.MATCHED,
+                    reason(problem, Fallback.RANKER_UNAVAILABLE),
+                    session.present(matches.places(), limit));
         }
     }
 
     private static Answer related(
-            String version, Recommender recommender, Recommender.Session session, int limit, Fallback fallback) {
+            String version,
+            Recommender recommender,
+            Recommender.Session session,
+            History history,
+            int limit,
+            Fallback fallback) {
         List<Pick> picks = session.present(session.related(), limit);
         return picks.isEmpty()
-                ? new Answer(version, Level.POPULAR, fallback, recommender.popular(limit))
+                ? new Answer(version, Level.POPULAR, fallback, recommender.popular(history, limit))
                 : new Answer(version, Level.RELATED, fallback, picks);
+    }
+
+    private static Fallback reason(StepFailedException problem, Fallback broken) {
+        return problem.failure() == Guard.Failure.BUSY ? Fallback.OVERLOADED : broken;
     }
 
     private interface Work<T> {

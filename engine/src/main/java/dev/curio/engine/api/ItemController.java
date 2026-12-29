@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 class ItemController {
 
     private static final int MOST = 60;
+    private static final Pattern CATEGORY = Pattern.compile("[a-z0-9-]{1,80}");
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record PageResponse(List<Listing> items, String nextCursor) {}
@@ -44,6 +46,9 @@ class ItemController {
         if (limit < 1 || limit > MOST) {
             throw new Problems.BadRequestException("limit must be between 1 and " + MOST + ".");
         }
+        if (category != null && !CATEGORY.matcher(category).matches()) {
+            throw new Problems.BadRequestException("That isn't a category.");
+        }
         ListingStore.Page page = store.page(category, sort(sort), decode(cursor), limit);
         return new PageResponse(page.listings(), encode(page.next()));
     }
@@ -58,8 +63,8 @@ class ItemController {
     }
 
     @GetMapping("/categories")
-    List<ListingStore.Category> categories() {
-        return store.categories();
+    List<ListingDirectory.Category> categories() {
+        return listings.categories();
     }
 
     private static ListingStore.Sort sort(String name) {

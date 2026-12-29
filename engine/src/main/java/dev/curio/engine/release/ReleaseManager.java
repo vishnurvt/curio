@@ -40,6 +40,7 @@ public class ReleaseManager {
 
     private volatile Release live;
     private volatile State state = new State(null, null, null);
+    private final List<Runnable> beforeSwitch = new ArrayList<>();
     private final List<Runnable> listeners = new ArrayList<>();
 
     public ReleaseManager(CurioProperties properties, ReleaseLoader loader, JsonMapper json) {
@@ -66,30 +67,42 @@ public class ReleaseManager {
         }
     }
 
-    /** Makes a version live. The one that was live keeps serving until this succeeds. */
+    /**
+     * Makes a version live. The one that was live keeps serving until this succeeds. Asking for the
+     * live version does nothing, unless its files have been replaced since it was loaded.
+     */
     public synchronized State activate(String version) {
+        return activate(version, true);
+    }
+
+    private State activate(String version, boolean mustRecord) {
         if (version == null || !VERSION.matcher(version).matches()) {
             throw new InvalidReleaseException("'" + version + "' is not a version name");
-        }
-        if (live != null && version.equals(state.active())) {
-            return state;
         }
         Path source = folder.resolve(version);
         if (!Files.isDirectory(source)) {
             throw new InvalidReleaseException("there is no release " + version);
         }
+        boolean again = live != null && version.equals(state.active());
+        if (again && unchanged(source)) {
+            return state;
+        }
         long started = System.nanoTime();
         Release next = loader.load(source);
         State nextState = new State(
                 version,
-                live == null ? state.previous() : state.active(),
+                live == null || again ? state.previous() : state.active(),
                 Instant.now().toString());
         try {
             save(nextState);
         } catch (IOException problem) {
-            next.retire();
-            throw new IllegalStateException("could not record the switch, so nothing was changed", problem);
+            if (mustRecord) {
+                next.retire();
+                throw new IllegalStateException("could not record the switch, so nothing was changed", problem);
+            }
+            log.warn("Could not record which release is live: {}", problem.getMessage());
         }
+        beforeSwitch.forEach(Runnable::run);
         Release old = live;
         live = next;
         state = nextState;
@@ -103,6 +116,14 @@ public class ReleaseManager {
                 nextState.previous(),
                 (System.nanoTime() - started) / 1_000_000);
         return nextState;
+    }
+
+    private boolean unchanged(Path source) {
+        try {
+            return ReleaseLoader.fingerprint(source).equals(live.fingerprint());
+        } catch (IOException unreadable) {
+            return false; // loading it will say what is wrong
+        }
     }
 
     /** Goes back to the version that was live before the current one. */
@@ -140,6 +161,11 @@ public class ReleaseManager {
         }
     }
 
+    /** Runs once a new release is loaded and checked, just before it goes live. Must not throw. */
+    public synchronized void beforeSwitch(Runnable listener) {
+        beforeSwitch.add(listener);
+    }
+
     /** Runs after every switch. */
     public synchronized void onSwitch(Runnable listener) {
         listeners.add(listener);
@@ -161,14 +187,14 @@ public class ReleaseManager {
         state = new State(null, saved.previous(), null);
         for (String version : order.stream().distinct().toList()) {
             try {
-                activate(version);
+                activate(version, false);
                 if (version.equals(saved.previous())) {
                     // The saved version is unusable, so there is nothing sensible to go back to.
                     state = new State(version, null, state.since());
-                    save(state);
+                    trySave();
                 }
                 return;
-            } catch (InvalidReleaseException | IllegalStateException | IOException problem) {
+            } catch (InvalidReleaseException problem) {
                 log.error("Release {} can't be used: {}", version, problem.getMessage());
             }
         }
@@ -184,6 +210,14 @@ public class ReleaseManager {
             }
         }
         return new State(null, null, null);
+    }
+
+    private void trySave() {
+        try {
+            save(state);
+        } catch (IOException problem) {
+            log.warn("Could not record which release is live: {}", problem.getMessage());
+        }
     }
 
     private void save(State next) throws IOException {

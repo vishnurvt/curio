@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -45,8 +46,13 @@ public class ReleaseLoader {
 
     private static final float VECTOR_TOLERANCE = 1e-3f;
 
-    /** Share of each expected list that must match. Tiny rounding differences may swap near-ties. */
+    /**
+     * Share of each list that must be in the expected place, give or take {@link #WIGGLE}. Rounding
+     * can swap listings with nearly equal scores, or push one across the end of the list.
+     */
     private static final double LIST_AGREEMENT = 0.9;
+
+    private static final int WIGGLE = 2;
 
     private final JsonMapper json;
     private final VectorMath math = VectorMath.best();
@@ -93,19 +99,29 @@ public class ReleaseLoader {
             }
             Recommender recommender = new Recommender(manifest, items, related, index, tower, ranker);
             checkExamples(folder, recommender);
-            Release release = new Release(manifest, recommender, tower, ranker);
+            Release release = new Release(manifest, fingerprint(folder), recommender, tower, ranker);
             finished = true;
             return release;
         } catch (IOException | UncheckedIOException | JacksonException problem) {
             throw new InvalidReleaseException("could not read the release: " + problem.getMessage(), problem);
         } catch (OrtException | ArithmeticException problem) {
             throw new InvalidReleaseException("a model could not be loaded: " + problem.getMessage(), problem);
+        } catch (InvalidReleaseException refused) {
+            throw refused;
+        } catch (RuntimeException | LinkageError problem) {
+            // Whatever is wrong with it, a bad release must never take the engine down.
+            throw new InvalidReleaseException("the release can't be used: " + problem, problem);
         } finally {
             if (!finished) {
                 closeQuietly(tower);
                 closeQuietly(ranker);
             }
         }
+    }
+
+    /** Identifies the exact files a release is made of. */
+    static String fingerprint(Path folder) throws IOException {
+        return sha256(folder.resolve("manifest.json"));
     }
 
     Manifest readManifest(Path folder) throws IOException {
@@ -240,10 +256,18 @@ public class ReleaseLoader {
         if (expected == null) {
             throw new InvalidReleaseException("worked example " + example + " has no list for " + level);
         }
-        Set<Long> got = new HashSet<>();
-        actual.forEach(pick -> got.add(pick.itemId()));
-        long same = expected.stream().filter(got::contains).count();
-        if (got.size() != expected.size() || same < LIST_AGREEMENT * expected.size()) {
+        Map<Long, Integer> places = new HashMap<>();
+        for (int place = 0; place < actual.size(); place++) {
+            places.put(actual.get(place).itemId(), place);
+        }
+        int same = 0;
+        for (int place = 0; place < expected.size(); place++) {
+            Integer got = places.get(expected.get(place));
+            if (got != null && Math.abs(got - place) <= WIGGLE) {
+                same++;
+            }
+        }
+        if (actual.size() != expected.size() || same < LIST_AGREEMENT * expected.size()) {
             throw new InvalidReleaseException("worked example " + example + " gives a different " + level + " list: "
                     + same + " of " + expected.size() + " listings agree");
         }

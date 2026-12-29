@@ -7,6 +7,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Runs a model step on its own threads with a time limit, and stops trying while it keeps failing. */
 public final class Guard {
@@ -19,7 +20,7 @@ public final class Guard {
         ERROR,
         /** Not tried, because recent attempts failed. */
         PAUSED,
-        /** Not tried, because all model threads were busy. */
+        /** Never started, because all model threads were busy. */
         BUSY
     }
 
@@ -53,33 +54,43 @@ public final class Guard {
     }
 
     public <T> T call(Step<T> step) throws StepFailedException {
-        if (!breaker.allow()) {
+        long pass = breaker.allow();
+        if (pass == CircuitBreaker.REFUSED) {
             throw new StepFailedException(Failure.PAUSED, null);
         }
         Cancellation cancellation = new Cancellation();
+        AtomicBoolean started = new AtomicBoolean();
         Future<T> running;
         try {
-            running = threads.submit(() -> step.run(cancellation));
+            running = threads.submit(() -> {
+                started.set(true);
+                return step.run(cancellation);
+            });
         } catch (RejectedExecutionException full) {
-            breaker.skipped();
+            breaker.skipped(pass);
             throw new StepFailedException(Failure.BUSY, full);
         }
         try {
             T answer = running.get(limit.toNanos(), TimeUnit.NANOSECONDS);
-            breaker.succeeded();
+            breaker.succeeded(pass);
             return answer;
         } catch (TimeoutException slow) {
             cancellation.cancel();
             running.cancel(false);
-            breaker.failed();
+            if (!started.get()) {
+                // It spent its whole time in the queue, which says nothing about the model.
+                breaker.skipped(pass);
+                throw new StepFailedException(Failure.BUSY, slow);
+            }
+            breaker.failed(pass);
             throw new StepFailedException(Failure.TIMEOUT, slow);
         } catch (ExecutionException broken) {
-            breaker.failed();
+            breaker.failed(pass);
             throw new StepFailedException(Failure.ERROR, broken.getCause());
         } catch (InterruptedException stopped) {
             cancellation.cancel();
             running.cancel(false);
-            breaker.skipped();
+            breaker.skipped(pass);
             Thread.currentThread().interrupt();
             throw new StepFailedException(Failure.ERROR, stopped);
         }

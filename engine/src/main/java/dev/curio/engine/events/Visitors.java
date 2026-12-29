@@ -8,20 +8,26 @@ import dev.curio.engine.recommend.History;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 
 /**
- * Recent activity for every current visitor. Events are saved first and then applied in memory
- * before the call returns, so the very next recommendation already knows about them.
+ * Recent activity for every current visitor. Events are saved first and are then in memory before
+ * the call returns, so the very next recommendation already knows about them.
  */
 @Service
 public class Visitors {
 
     private static final Logger log = LoggerFactory.getLogger(Visitors.class);
+
+    private static final long LOCK_LIMIT_MILLIS = 1_000;
+    private static final int MOST_WAITING = 32;
 
     /**
      * One visitor. `database` keeps their saves and loads in order. Reading `memory` never waits for
@@ -40,6 +46,7 @@ public class Visitors {
     private final int remember;
     private final Cache<UUID, Slot> slots;
     private final CircuitBreaker loads = CircuitBreaker.standard();
+    private final Semaphore waiting = new Semaphore(MOST_WAITING);
 
     public Visitors(EventStore store, Clock clock, CurioProperties properties) {
         this.store = store;
@@ -52,34 +59,43 @@ public class Visitors {
     }
 
     /**
-     * Records an event. Returns false for a repeat of an event that was already saved.
+     * Records an event. Returns false for a repeat of an event that was already saved. Either way,
+     * once this returns the event is in memory too.
      *
-     * @throws DataAccessException when it could not be saved; nothing is remembered in that case
+     * @throws DataAccessException when that can't be promised. The event may have been saved, so the
+     *     caller should send it again with the same id
      */
     public boolean record(UUID eventId, UUID visitorId, long itemId, Action action) {
         Instant now = clock.instant();
         Slot slot = slot(visitorId);
-        slot.database.lock();
+        boolean isNew;
+        lock(slot);
         try {
-            if (!store.save(eventId, visitorId, itemId, action, now)) {
-                return false;
+            isNew = store.save(eventId, visitorId, itemId, action, now);
+            VisitorMemory memory = slot.memory;
+            if (isNew && memory != null && memory.canApply(itemId)) {
+                synchronized (memory) {
+                    memory.apply(itemId, action, now.toEpochMilli());
+                }
+            } else {
+                // A repeat means an earlier reply was lost, perhaps before the event got into memory.
+                slot.memory = store.load(visitorId, remember);
             }
-            applyTo(slot, itemId, action, now);
         } finally {
             slot.database.unlock();
         }
-        // If this visitor was dropped from memory and loaded again in the meantime, the fresh copy
-        // may have been read just before our save. Applying an event twice does no harm.
+        // This visitor may have been dropped from memory and loaded again in the meantime, just
+        // before our save.
         Slot current = slots.getIfPresent(visitorId);
         if (current != null && current != slot) {
-            current.database.lock();
+            lock(current);
             try {
-                applyTo(current, itemId, action, now);
+                current.memory = store.load(visitorId, remember);
             } finally {
                 current.database.unlock();
             }
         }
-        return true;
+        return isNew;
     }
 
     /** What a visitor did recently. Never fails: without a database it returns what is in memory. */
@@ -100,40 +116,55 @@ public class Visitors {
     /** Deletes a visitor's activity from the database and from memory. */
     public void forget(UUID visitorId) {
         Slot slot = slot(visitorId);
-        slot.database.lock();
+        lock(slot);
         try {
             store.forget(visitorId);
             slot.memory = new VisitorMemory(remember);
         } finally {
             slot.database.unlock();
         }
+        slots.asMap().computeIfPresent(visitorId, (id, current) -> current == slot ? current : null);
     }
 
     public long inMemory() {
         return slots.estimatedSize();
     }
 
-    /** Null when the database can't be read. After repeated failures it stops waiting for it. */
+    /**
+     * Null when the database can't be read. After repeated failures it stops waiting for it, and only
+     * so many requests may wait at once, so a slow database can't take every web thread.
+     */
     private VisitorMemory load(UUID visitorId, Slot slot) {
-        slot.database.lock();
+        if (!waiting.tryAcquire()) {
+            return null;
+        }
+        try {
+            return tryLock(slot) ? loadLocked(visitorId, slot) : null;
+        } finally {
+            waiting.release();
+        }
+    }
+
+    private VisitorMemory loadLocked(UUID visitorId, Slot slot) {
         try {
             if (slot.memory != null) {
                 return slot.memory;
             }
-            if (!loads.allow()) {
+            long pass = loads.allow();
+            if (pass == CircuitBreaker.REFUSED) {
                 return null;
             }
             try {
                 VisitorMemory loaded = store.load(visitorId, remember);
-                loads.succeeded();
+                loads.succeeded(pass);
                 slot.memory = loaded;
                 return loaded;
             } catch (DataAccessException problem) {
-                loads.failed();
+                loads.failed(pass);
                 log.warn("Could not load a visitor's history: {}", problem.getMessage());
                 return null;
             } catch (RuntimeException unexpected) {
-                loads.failed();
+                loads.failed(pass);
                 throw unexpected;
             }
         } finally {
@@ -141,12 +172,18 @@ public class Visitors {
         }
     }
 
-    private static void applyTo(Slot slot, long itemId, Action action, Instant at) {
-        VisitorMemory memory = slot.memory;
-        if (memory != null) {
-            synchronized (memory) {
-                memory.apply(itemId, action, at.toEpochMilli());
-            }
+    private static void lock(Slot slot) {
+        if (!tryLock(slot)) {
+            throw new CannotAcquireLockException("too many events for one visitor are waiting for the database");
+        }
+    }
+
+    private static boolean tryLock(Slot slot) {
+        try {
+            return slot.database.tryLock(LOCK_LIMIT_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            return false;
         }
     }
 

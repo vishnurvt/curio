@@ -16,8 +16,6 @@ public class ListingStore {
     private static final String COLUMNS =
             "id, name, price, department, category, category_slug, subcategory, brand, condition";
 
-    public record Category(String slug, String department, String name, long listings) {}
-
     public enum Sort {
         POPULAR("popularity DESC, id", "(popularity < :value OR (popularity = :value AND id > :id))", "popularity"),
         PRICE_LOW("price, id", "(price > :value OR (price = :value AND id > :id))", "price"),
@@ -77,29 +75,16 @@ public class ListingStore {
                         : new Cursor(last.sortValue(), last.listing().id()));
     }
 
-    public List<Category> categories() {
-        return jdbc.sql("""
-                        SELECT category_slug, department, category, count(*) AS listings
-                        FROM listing WHERE in_catalogue AND sold_at IS NULL
-                        GROUP BY category_slug, department, category
-                        ORDER BY listings DESC, category_slug
-                        """)
-                .query((row, n) -> new Category(
-                        row.getString("category_slug"),
-                        row.getString("department"),
-                        row.getString("category"),
-                        row.getLong("listings")))
+    /** Every listing there has ever been. Needs a patient connection: this reads the whole table. */
+    static List<ListingDirectory.Entry> all(JdbcClient patient) {
+        return patient.sql("SELECT " + COLUMNS + ", popularity, in_catalogue FROM listing")
+                .query((row, n) -> new ListingDirectory.Entry(
+                        read(row), row.getFloat("popularity"), row.getBoolean("in_catalogue")))
                 .list();
     }
 
-    List<ListingDirectory.Entry> all() {
-        return jdbc.sql("SELECT " + COLUMNS + ", popularity FROM listing WHERE in_catalogue")
-                .query((row, n) -> new ListingDirectory.Entry(read(row), row.getFloat("popularity")))
-                .list();
-    }
-
-    Set<Long> sold() {
-        return new HashSet<>(jdbc.sql("SELECT id FROM listing WHERE sold_at IS NOT NULL")
+    static Set<Long> sold(JdbcClient patient) {
+        return new HashSet<>(patient.sql("SELECT id FROM listing WHERE sold_at IS NOT NULL")
                 .query(Long.class)
                 .list());
     }

@@ -2,7 +2,7 @@
   "format": 1,
   "version": "4-ranker",
   "title": "Two-tower + ranker",
-  "createdAt": "2026-12-29T07:38:25+00:00",
+  "createdAt": "2026-12-29T09:40:48+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
   "dim": 32,
@@ -63,8 +63,8 @@
       "bytes": 4996
     },
     "examples.json": {
-      "sha256": "375a85f9571bbf05442a4ff717ae4c35e3893bdefb8565ddecb4b66a3a96c096",
-      "bytes": 47947
+      "sha256": "5600d756e026feb11839e4d4e664573ea2b37f04cbc151b583c667a883928df4",
+      "bytes": 54586
     },
     "freshness.npy": {
       "sha256": "0b9e46fef928952ea6a075e3cee58a3a6081e57e7cbb3f8cc1893c894eefe0aa",
@@ -87,8 +87,8 @@
       "bytes": 4996
     },
     "ranker.onnx": {
-      "sha256": "2b3c30301833f1d846895e558a69cd5b908186fbd188b04d131e7ca9c80dbc26",
-      "bytes": 17825
+      "sha256": "c653ef170d3f229c9731f188f1e85247cbe5dbb8d3965eb8791714fc46f52639",
+      "bytes": 17893
     },
     "related_index.npy": {
       "sha256": "43dc445a755fd6ebcd543ef688a57b2e9fee9a47ca80846833bb87c4c177c461",
@@ -107,30 +107,30 @@
       "bytes": 4996
     },
     "vectors.npy": {
-      "sha256": "a4a7c0ca6a3114f3d0dcfe3483954bf5a842a2911986c01dffaef27aad3f9203",
+      "sha256": "8b869d57c73db4543b7b5886f01058f8e3045dc53d756175fe4e24b091776235",
       "bytes": 155904
     },
     "visitor_tower.onnx": {
-      "sha256": "112f9d67bf9f01a290db686c184061f69f1d240b7b46b51db5f71dcd2fa18a22",
-      "bytes": 97970
+      "sha256": "e1ed2d281919a5f8fb3e6cb53861e20ef0db3c5e807ec6615a2f7140f3b79712",
+      "bytes": 98143
     }
   },
   "scores": {
     "recall@10": {
-      "value": 0.35383,
-      "low": 0.31151,
-      "high": 0.39811
+      "value": 0.34962,
+      "low": 0.30623,
+      "high": 0.3923
     },
     "ndcg@10": {
-      "value": 0.17762,
-      "low": 0.15272,
-      "high": 0.20248
+      "value": 0.17713,
+      "low": 0.15238,
+      "high": 0.20209
     },
-    "coverage": 0.9515
+    "coverage": 0.9532
   },
   "source": {
     "data": "sample",
-    "code": "84ca4ff193d3-modified",
-    "run": "a7eb569152e4487db4e552d9f95639d1"
+    "code": "dff3dac3bea7",
+    "run": "46610211684c4e2982bae17b6681a835"
   }
 }

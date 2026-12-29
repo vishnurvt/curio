@@ -11,7 +11,7 @@ class VarietyTest {
     @Test
     void limitsGroupsAndFillsUpWithWhatWasSkipped() {
         int[] group = {7, 7, 7, 8, 9, 7};
-        int[] brand = new int[6];
+        int[] brand = {1, 1, 1, 1, 1, 1};
         assertThat(Variety.apply(RANKED, group, brand, 5, 2, 9)).containsExactly(0, 1, 3, 4, 2);
     }
 
@@ -23,8 +23,9 @@ class VarietyTest {
     }
 
     @Test
-    void unknownBrandsAndGroupsAreNeverLimited() {
-        assertThat(Variety.apply(RANKED, new int[6], new int[6], 6, 1, 1)).containsExactly(0, 1, 2, 3, 4, 5);
+    void listingsWithoutABrandAreNeverLimited() {
+        int[] group = {7, 7, 7, 7, 7, 7};
+        assertThat(Variety.apply(RANKED, group, new int[6], 6, 1, 1)).containsExactly(0, 1, 2, 3, 4, 5);
     }
 
     @Test

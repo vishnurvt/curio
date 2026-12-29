@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -89,7 +91,7 @@ class RecommendationController {
         Level level = answer.level();
         if (items.isEmpty()) {
             level = Level.POPULAR;
-            items = popular(limit);
+            items = popular(known.history(), limit);
         }
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
@@ -114,8 +116,9 @@ class RecommendationController {
     }
 
     /** For when there is no release, or everything it suggested has been sold. */
-    private List<RecommendedItem> popular(int limit) {
-        return listings.popular(limit).stream()
+    private List<RecommendedItem> popular(History history, int limit) {
+        Set<Long> seen = history.entries().stream().map(History.Entry::itemId).collect(Collectors.toSet());
+        return listings.popular(limit, seen).stream()
                 .map(listing -> new RecommendedItem(listing, new Reason("popular", null, null)))
                 .toList();
     }

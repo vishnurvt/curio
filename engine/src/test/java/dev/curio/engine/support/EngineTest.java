@@ -22,7 +22,9 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The whole engine on real ports, with a real database and the made-up releases. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = "curio.releases.folder=../fixtures/releases")
 public abstract class EngineTest {
 
     /** Shared by all test classes and removed when the run ends. */
@@ -55,7 +57,6 @@ public abstract class EngineTest {
         // Generous limits: these tests are about what happens, not how fast a busy machine is.
         registry.add("curio.serving.match-limit", () -> "400ms");
         registry.add("curio.serving.rank-limit", () -> "400ms");
-        registry.add("curio.releases.folder", Fixtures.RELEASES::toString);
         registry.add(
                 "curio.releases.state-file", () -> temp().resolve("live.json").toString());
     }

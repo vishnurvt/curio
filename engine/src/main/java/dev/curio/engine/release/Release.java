@@ -1,6 +1,5 @@
 package dev.curio.engine.release;
 
-import ai.onnxruntime.OrtException;
 import dev.curio.engine.recommend.RankerModel;
 import dev.curio.engine.recommend.Recommender;
 import dev.curio.engine.recommend.VisitorTower;
@@ -17,6 +16,7 @@ public final class Release {
     private static final Logger log = LoggerFactory.getLogger(Release.class);
 
     private final Manifest manifest;
+    private final String fingerprint;
     private final Recommender recommender;
     private final VisitorTower tower;
     private final RankerModel ranker;
@@ -24,8 +24,9 @@ public final class Release {
     /** Starts at one for the engine itself, dropped by {@link #retire()}. Zero means freed. */
     private final AtomicInteger holders = new AtomicInteger(1);
 
-    Release(Manifest manifest, Recommender recommender, VisitorTower tower, RankerModel ranker) {
+    Release(Manifest manifest, String fingerprint, Recommender recommender, VisitorTower tower, RankerModel ranker) {
         this.manifest = manifest;
+        this.fingerprint = fingerprint;
         this.recommender = recommender;
         this.tower = tower;
         this.ranker = ranker;
@@ -37,6 +38,11 @@ public final class Release {
 
     public String version() {
         return manifest.version();
+    }
+
+    /** Changes whenever any file of the release does, because the manifest lists all their checksums. */
+    String fingerprint() {
+        return fingerprint;
     }
 
     /** Null when this release has already been freed. */
@@ -63,15 +69,17 @@ public final class Release {
 
     private void letGo() {
         if (holders.decrementAndGet() == 0) {
+            free(tower);
+            free(ranker);
+            log.info("Release {} freed", version());
+        }
+    }
+
+    private void free(AutoCloseable model) {
+        if (model != null) {
             try {
-                if (tower != null) {
-                    tower.close();
-                }
-                if (ranker != null) {
-                    ranker.close();
-                }
-                log.info("Release {} freed", version());
-            } catch (OrtException problem) {
+                model.close();
+            } catch (Exception problem) {
                 log.warn("Release {} was not freed cleanly", version(), problem);
             }
         }

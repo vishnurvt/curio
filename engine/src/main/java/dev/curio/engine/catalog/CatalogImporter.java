@@ -13,7 +13,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HexFormat;
-import javax.sql.DataSource;
 import org.postgresql.PGConnection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,14 +32,11 @@ class CatalogImporter {
     /** Any constant will do: it stops two engines from importing at the same time. */
     private static final long LOCK = 4_203_118;
 
-    /** Importing takes far longer than the few seconds a request may wait for the database. */
-    private static final int IMPORT_LIMIT_MILLIS = 300_000;
-
-    private final DataSource dataSource;
+    private final PatientWork patient;
     private final Path file;
 
-    CatalogImporter(DataSource dataSource, CurioProperties properties) {
-        this.dataSource = dataSource;
+    CatalogImporter(PatientWork patient, CurioProperties properties) {
+        this.patient = patient;
         this.file = properties.releases().folderPath().resolve("catalogue").resolve("listings.csv");
     }
 
@@ -51,28 +47,17 @@ class CatalogImporter {
             return false;
         }
         String fingerprint = fingerprint();
-        try (Connection connection = dataSource.getConnection();
-                Statement statement = connection.createStatement()) {
-            int patience = connection.getNetworkTimeout();
-            connection.setNetworkTimeout(Runnable::run, IMPORT_LIMIT_MILLIS);
-            connection.setAutoCommit(false);
-            try {
-                statement.execute("SET LOCAL statement_timeout = 0");
-                statement.execute("SELECT pg_advisory_xact_lock(" + LOCK + ")");
-                if (alreadyImported(connection, fingerprint)) {
-                    connection.rollback();
-                    return false;
+        try {
+            int rows = patient.run(connection -> {
+                try (Statement statement = connection.createStatement()) {
+                    statement.execute("SELECT pg_advisory_xact_lock(" + LOCK + ")");
+                    return alreadyImported(connection, fingerprint) ? 0 : load(connection, statement, fingerprint);
                 }
-                int rows = load(connection, statement, fingerprint);
-                connection.commit();
+            });
+            if (rows > 0) {
                 log.info("Imported {} listings", rows);
-                return true;
-            } catch (SQLException | IOException | RuntimeException problem) {
-                connection.rollback();
-                throw problem;
-            } finally {
-                connection.setNetworkTimeout(Runnable::run, patience);
             }
+            return rows > 0;
         } catch (SQLException problem) {
             throw new IllegalStateException("could not import the catalogue: " + problem.getMessage(), problem);
         } catch (IOException problem) {

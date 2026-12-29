@@ -5,13 +5,16 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
- * Every live listing, held in memory. Recommendations are turned into names and prices from here,
- * so they keep working when the database is down. Also knows what is popular, which is what
+ * Every listing, held in memory, including those that have left the catalogue: an older release or
+ * a visitor's trail may still mention them. Recommendations are turned into names and prices from
+ * here, so they keep working when the database is down. Also knows what is popular, which is what
  * visitors get when no model is usable at all.
  */
 @Component
@@ -20,12 +23,19 @@ public class ListingDirectory {
     private static final int POPULAR_KEPT = 200;
     private static final int POPULAR_PER_CATEGORY = 4;
 
-    /** @param popularity recent interest, only used for sorting */
-    record Entry(Listing listing, float popularity) {}
+    public record Category(String slug, String department, String name, long listings) {}
 
-    private record Contents(long[] ids, Listing[] listings, List<Listing> popular) {}
+    /**
+     * @param popularity recent interest, only used for sorting
+     * @param current whether it is in the latest catalogue
+     */
+    record Entry(Listing listing, float popularity, boolean current) {}
 
-    private volatile Contents contents = new Contents(new long[0], new Listing[0], List.of());
+    /** @param categories counts every current listing, sold or not */
+    private record Contents(
+            long[] ids, Listing[] listings, List<Listing> popular, List<Category> categories, Set<Long> retired) {}
+
+    private volatile Contents contents = new Contents(new long[0], new Listing[0], List.of(), List.of(), Set.of());
     private final Set<Long> sold = ConcurrentHashMap.newKeySet();
 
     /** Replaces everything at once. Readers see either the old or the new contents, never a mix. */
@@ -37,14 +47,33 @@ public class ListingDirectory {
         Listing[] listings = byId.stream().map(Entry::listing).toArray(Listing[]::new);
         Map<String, Integer> perCategory = new HashMap<>();
         List<Listing> popular = entries.stream()
+                .filter(Entry::current)
                 .sorted(Comparator.<Entry>comparingDouble(entry -> -entry.popularity())
                         .thenComparingLong(entry -> entry.listing().id()))
                 .map(Entry::listing)
                 .filter(listing -> perCategory.merge(listing.categorySlug(), 1, Integer::sum) <= POPULAR_PER_CATEGORY)
                 .limit(POPULAR_KEPT)
                 .toList();
-        contents = new Contents(ids, listings, popular);
+        Map<String, List<Listing>> bySlug = entries.stream()
+                .filter(Entry::current)
+                .map(Entry::listing)
+                .collect(Collectors.groupingBy(Listing::categorySlug));
+        List<Category> categories = bySlug.entrySet().stream()
+                .map(entry -> {
+                    Listing any = entry.getValue().get(0);
+                    return new Category(
+                            entry.getKey(),
+                            any.department(),
+                            any.category(),
+                            entry.getValue().size());
+                })
+                .toList();
+        Set<Long> retired = entries.stream()
+                .filter(entry -> !entry.current())
+                .map(entry -> entry.listing().id())
+                .collect(Collectors.toUnmodifiableSet());
         sold.addAll(soldIds);
+        contents = new Contents(ids, listings, popular, categories, retired);
     }
 
     /** Null when unknown. Sold listings are still found. */
@@ -67,10 +96,29 @@ public class ListingDirectory {
         sold.add(id);
     }
 
+    /** Categories with something for sale, biggest first. */
+    public List<Category> categories() {
+        Contents now = contents;
+        Map<String, Long> soldBySlug = sold.stream()
+                .filter(id -> !now.retired.contains(id))
+                .map(this::find)
+                .filter(Objects::nonNull)
+                .collect(Collectors.groupingBy(Listing::categorySlug, Collectors.counting()));
+        return now.categories.stream()
+                .map(all -> new Category(
+                        all.slug(),
+                        all.department(),
+                        all.name(),
+                        all.listings() - soldBySlug.getOrDefault(all.slug(), 0L)))
+                .filter(left -> left.listings() > 0)
+                .sorted(Comparator.comparingLong(Category::listings).reversed().thenComparing(Category::slug))
+                .toList();
+    }
+
     /** Popular listings that are still for sale, with no more than a few from each category. */
-    public List<Listing> popular(int limit) {
+    public List<Listing> popular(int limit, Set<Long> hidden) {
         return contents.popular.stream()
-                .filter(listing -> !sold.contains(listing.id()))
+                .filter(listing -> !sold.contains(listing.id()) && !hidden.contains(listing.id()))
                 .limit(limit)
                 .toList();
     }

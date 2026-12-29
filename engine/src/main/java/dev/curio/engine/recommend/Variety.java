@@ -11,7 +11,8 @@ final class Variety {
 
     /**
      * Walks down a ranked list and skips listings whose group or brand is already well shown. Skipped
-     * listings fill the end if there is not enough variety. Unknown keys (0) are never limited.
+     * listings fill the end if there is not enough variety. Listings without a brand (0) are never
+     * limited: "no brand" in one category is not a product group, just things nobody labelled.
      */
     static int[] apply(int[] ranked, int[] group, int[] brand, int length, int maxPerGroup, int maxPerBrand) {
         int[] chosen = new int[Math.min(length, ranked.length)];
@@ -26,8 +27,7 @@ final class Variety {
             }
             int g = group[place];
             int b = brand[place];
-            if ((g > 0 && groups.getOrDefault(g, 0) >= maxPerGroup)
-                    || (b > 0 && brands.getOrDefault(b, 0) >= maxPerBrand)) {
+            if (b > 0 && (groups.getOrDefault(g, 0) >= maxPerGroup || brands.getOrDefault(b, 0) >= maxPerBrand)) {
                 skipped[skippedCount++] = place;
                 continue;
             }

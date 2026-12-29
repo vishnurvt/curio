@@ -6,7 +6,6 @@ import dev.curio.engine.release.Manifest;
 import dev.curio.engine.release.RelatedGroups;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.List;
 import java.util.stream.IntStream;
 
@@ -168,10 +167,11 @@ public final class Recommender {
         }
     }
 
-    /** Popular listings for somebody we know nothing about. */
-    public List<Pick> popular(int limit) {
+    /** Popular listings the visitor hasn't seen yet. */
+    public List<Pick> popular(History history, int limit) {
         Manifest.Serving serving = manifest.serving();
-        int[] ranked = popularity.overall(serving.listLength() * 8, new BitSet());
+        int[] ranked = popularity.overall(
+                serving.listLength() * 8, new KnownHistory(history, items, manifest.historyLength()).seen());
         int[] places = Variety.apply(
                 ranked,
                 items.group(),

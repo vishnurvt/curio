@@ -117,12 +117,12 @@ class ApiTest extends EngineTest {
     void soldListingsDisappearEverywhereAtOnce() {
         act(visitor, anItem(0), "view");
         long sold = recommend(visitor).body().get("items").get(0).get("id").asLong();
-        assertThat(manage("/sold/" + sold, "{}").status()).isEqualTo(200);
+        assertThat(manage("/sold", "{\"id\":" + sold + "}").status()).isEqualTo(200);
         assertThat(ids(recommend(visitor).body().get("items"))).doesNotContain(sold);
         assertThat(allPages("popular", null)).doesNotContain(sold);
         assertThat(get(visitor, "/v1/items/" + sold).body().get("sold").asBoolean())
                 .isTrue();
-        assertThat(manage("/sold/1", "{}").status()).isEqualTo(404);
+        assertThat(manage("/sold", "{\"id\":1}").status()).isEqualTo(404);
     }
 
     @ParameterizedTest

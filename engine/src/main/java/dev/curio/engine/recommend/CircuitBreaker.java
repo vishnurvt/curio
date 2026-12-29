@@ -15,6 +15,9 @@ public final class CircuitBreaker {
         HALF_OPEN
     }
 
+    /** The answer of {@link #allow} when no call should be made. */
+    public static final long REFUSED = 0;
+
     private final int window;
     private final int minimumCalls;
     private final double failureShare;
@@ -28,6 +31,8 @@ public final class CircuitBreaker {
     private State state = State.CLOSED;
     private long openedAt;
     private boolean trialRunning;
+    /** Goes up with every change of state, so late results can be told apart. */
+    private long period = 1;
 
     public CircuitBreaker(int window, int minimumCalls, double failureShare, Duration pause, LongSupplier clock) {
         this.window = window;
@@ -43,23 +48,30 @@ public final class CircuitBreaker {
         return new CircuitBreaker(20, 10, 0.5, Duration.ofSeconds(2), System::nanoTime);
     }
 
-    /** Whether a call may go ahead. Every allowed call must report back with {@link #succeeded()}, {@link #failed()} or {@link #skipped()}. */
-    public synchronized boolean allow() {
+    /**
+     * Asks to make a call. Returns {@link #REFUSED}, or a pass to hand back to {@link #succeeded},
+     * {@link #failed} or {@link #skipped}. A result that arrives after things have moved on is ignored.
+     */
+    public synchronized long allow() {
         if (state == State.OPEN && clock.getAsLong() - openedAt >= pauseNanos) {
             state = State.HALF_OPEN;
             trialRunning = false;
+            period++;
         }
         if (state == State.HALF_OPEN) {
             if (trialRunning) {
-                return false;
+                return REFUSED;
             }
             trialRunning = true;
-            return true;
+            return period;
         }
-        return state == State.CLOSED;
+        return state == State.CLOSED ? period : REFUSED;
     }
 
-    public synchronized void succeeded() {
+    public synchronized void succeeded(long pass) {
+        if (pass != period) {
+            return;
+        }
         if (state == State.HALF_OPEN) {
             reset();
         } else if (state == State.CLOSED) {
@@ -67,7 +79,10 @@ public final class CircuitBreaker {
         }
     }
 
-    public synchronized void failed() {
+    public synchronized void failed(long pass) {
+        if (pass != period) {
+            return;
+        }
         if (state == State.HALF_OPEN) {
             open();
         } else if (state == State.CLOSED) {
@@ -79,8 +94,10 @@ public final class CircuitBreaker {
     }
 
     /** The call never ran, so it says nothing about health. */
-    public synchronized void skipped() {
-        trialRunning = false;
+    public synchronized void skipped(long pass) {
+        if (pass == period) {
+            trialRunning = false;
+        }
     }
 
     public synchronized State state() {
@@ -94,6 +111,7 @@ public final class CircuitBreaker {
         next = 0;
         failed = 0;
         trialRunning = false;
+        period++;
     }
 
     private void open() {

@@ -66,4 +66,29 @@ class DatabaseDownTest extends EngineTest {
         assertThat(recommend(known).body().get("trail").get(0).get("interest").asString())
                 .isEqualTo("liked");
     }
+
+    /** Loading histories is paused for a while after an outage. A confirmed event must count anyway. */
+    @Test
+    void aNewVisitorsEventCountsRightAfterAnOutage() {
+        long item = ids(get(UUID.randomUUID(), "/v1/items?limit=1").body().get("items"))
+                .get(0);
+        DATABASE.getDockerClient().pauseContainerCmd(DATABASE.getContainerId()).exec();
+        try {
+            for (int i = 0; i < 12; i++) {
+                recommend(UUID.randomUUID());
+            }
+        } finally {
+            DATABASE.getDockerClient()
+                    .unpauseContainerCmd(DATABASE.getContainerId())
+                    .exec();
+        }
+        for (int i = 0; i < 20; i++) {
+            UUID stranger = UUID.randomUUID();
+            if (act(stranger, item, "view").status() == 201) {
+                Reply next = recommend(stranger);
+                assertThat(next.body().get("historyComplete").asBoolean()).isTrue();
+                assertThat(ids(next.body().get("trail"))).containsExactly(item);
+            }
+        }
+    }
 }
