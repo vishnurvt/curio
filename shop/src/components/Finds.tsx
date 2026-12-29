@@ -91,7 +91,9 @@ function Find({
         {!lead && <span className="price">{price(pick.price)}</span>}
       </div>
       <div className="card-text">
-        {lead && <span className="tag">Best find</span>}
+        {lead && (
+          <span className="tag">{answer.level === "popular" ? "Most popular" : "Best find"}</span>
+        )}
         <h3 className="card-name">
           <button type="button" className="cover" onClick={() => onOpen(pick)}>
             {pick.name}

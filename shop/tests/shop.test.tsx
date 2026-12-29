@@ -443,6 +443,29 @@ describe("under the hood", () => {
     expect(engine.to("GET", "/v1/recommendations")).toHaveLength(2);
   });
 
+  it("shows the same list again after comparing, until something is chosen", async () => {
+    let asked = 0;
+    fakeEngine({
+      "GET /v1/recommendations": (call) => {
+        asked += 1;
+        const level = call.query.get("method") === "popular" ? "popular" : "ranked";
+        return answer([asked], { level });
+      },
+    });
+    open();
+    await finds();
+    await show();
+    const user = userEvent.setup();
+    await user.click(within(panel()).getByRole("button", { name: "Popular" }));
+    await waitFor(async () => expect(names(await finds())).toEqual(["Item 2"]));
+    expect(screen.getByText("Most popular")).toBeVisible();
+    await user.click(within(panel()).getByRole("button", { name: "Everything" }));
+    expect(names(await finds())).toEqual(["Item 1"]);
+    expect(asked).toBe(2);
+    await user.click(screen.getByRole("button", { name: "Like Item 1" }));
+    await waitFor(async () => expect(names(await finds())).toEqual(["Item 3"]));
+  });
+
   it("offers only what the live release can do", async () => {
     const testScores = { related: 0.068, popular: 0.0007 };
     fakeEngine({

@@ -62,6 +62,19 @@ export function ShopperProvider({ api, children }: { api: Api; children: ReactNo
   const saving = useRef(0);
   const looking = useRef(false);
   const confirmed = useRef<TrailItem[]>([]);
+  /**
+   * What each method answered since the last click. The models notice how many seconds ago things
+   * happened, so asking again would change a list although nobody did anything.
+   */
+  const compared = useRef(new Map<Level, Answer>());
+
+  const show = useCallback((next: Answer) => {
+    confirmed.current = next.trail;
+    setAnswer(next);
+    setTrail(next.trail);
+    setLive((was) => next.trail.length >= ENOUGH || (was && next.trail.length > 0));
+    setFailed(false);
+  }, []);
 
   /** A new question cancels the one before it, so the newest answer always wins. */
   const refresh = useCallback(async () => {
@@ -75,15 +88,12 @@ export function ShopperProvider({ api, children }: { api: Api; children: ReactNo
         signal: mine.signal,
       });
       if (mine.signal.aborted) return;
-      confirmed.current = next.trail;
-      setAnswer(next);
-      setTrail(next.trail);
-      setLive((was) => next.trail.length >= ENOUGH || (was && next.trail.length > 0));
-      setFailed(false);
+      if (next.fallback === "none") compared.current.set(wanted.current, next);
+      show(next);
     } catch {
       if (!mine.signal.aborted) setFailed(true);
     }
-  }, [api]);
+  }, [api, show]);
 
   useEffect(() => {
     // Not an update loop: this asks the engine once, when the shop opens.
@@ -96,6 +106,7 @@ export function ShopperProvider({ api, children }: { api: Api; children: ReactNo
     (work: () => Promise<void>, problem: string) => {
       // An answer that is on its way doesn't know about this click yet.
       asking.current?.abort();
+      compared.current.clear();
       saving.current += 1;
       queue.current = queue.current.then(async () => {
         try {
@@ -164,9 +175,13 @@ export function ShopperProvider({ api, children }: { api: Api; children: ReactNo
     (next: Level) => {
       wanted.current = next;
       setMethod(next);
-      if (saving.current === 0) void refresh();
+      if (saving.current > 0) return;
+      const before = compared.current.get(next);
+      if (!before) return void refresh();
+      asking.current?.abort();
+      show(before);
     },
-    [refresh],
+    [refresh, show],
   );
 
   const startOver = useCallback(() => {

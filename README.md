@@ -6,7 +6,7 @@ Curio learns what people like from real marketplace activity and serves picks in
 
 ![Three searches and three picks turn into finds, then the panel shows how they were chosen](docs/images/demo.gif)
 
-- **Fast:** 99% of recommendations within **7.3 ms** at 200 requests a second, searching all 180,812 listings, on a laptop that also ran the database and the load test.
+- **Fast:** 99% of recommendations within **9 ms** at 200 requests a second, searching all 180,812 listings, on a laptop that also ran the database and the load test.
 - **Hard to break:** with a failed model, a hung model, a frozen database or a model switch in the middle of traffic, **no recommendation request failed**.
 - **Measured honestly:** the listing a shopper went on to like is in the first ten **20.6%** of the time. Matching titles without any training gets 15.6%, and showing what is popular 0.1%.
 
@@ -75,15 +75,15 @@ If a step fails or takes too long, the engine drops to a simpler one: ranked →
 
 The last two steps give up 3.7 points on purpose. The variety rule stops a page of the same thing, and the shared page makes room for every recent interest: every one with anything to suggest shows up on the first page, against 47% before. The questions only cover listings that were already active, which is 14% of what shoppers went on to like. [Full results](docs/results/models-final.md), [every setting tried](docs/results/tuning.md).
 
-**Does it hold up?** Each row is a minute at 200 requests a second, with something broken for part of it.
+**Does it hold up?** Each row is a minute at 200 requests a second, every list with its explanation, with something broken for part of it.
 
 | | 99% within | Slowest | Failed recommendations |
 |---|---:|---:|---:|
-| Nothing broken | 7.3 ms | under 13 ms | 0 |
-| Ranker hangs | 6.7 ms | under 34 ms | 0 |
-| Visitor model hangs | 6.7 ms | under 45 ms | 0 |
-| Four model switches | 6.9 ms | under 10 ms | 0 |
-| Database frozen | 7.0 ms | under 11 ms | 0 |
+| Nothing broken | 9.0 ms | under 13 ms | 0 |
+| Ranker hangs | 8.9 ms | under 34 ms | 0 |
+| Visitor model hangs | 9.5 ms | under 45 ms | 0 |
+| Four model switches | 9.1 ms | under 17 ms | 0 |
+| Database frozen | 9.3 ms | under 22 ms | 0 |
 
 While the database is frozen, clicks are refused with a clear message instead of being silently lost. [Full results](docs/results/speed.md), including where the limit is.
 
@@ -112,7 +112,7 @@ In PowerShell, set variables first: `$env:CURIO_RELEASES_DIR="./releases"`.
 | [`shop/`](shop) | The demo. React, TypeScript |
 | [`ops/`](ops) | Load tests, failure drills, metrics. k6, Prometheus, Grafana |
 
-There are 233 automated tests and 22 more in a real browser. They train every model on made-up data, check that Java and Python give the same lists, break things on purpose, and check accessibility. Every push runs them, along with security scans.
+There are 234 automated tests and 22 more in a real browser. They train every model on made-up data, check that Java and Python give the same lists, break things on purpose, and check accessibility. Every push runs them, along with security scans.
 
 ## Limits
 
