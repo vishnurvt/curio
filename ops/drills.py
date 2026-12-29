@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import subprocess
@@ -172,7 +173,7 @@ def page(facts: dict, drills: list[dict]) -> str:
     def ms(result: dict) -> str:
         v = result["recommendations"]
         shown = [f"{v[k]:.1f}" for k in ("med", "p(95)", "p(99)")]
-        return " | ".join([*shown, f"under {result['slowest']:.0f}"])
+        return " | ".join([*shown, f"under {math.ceil(result['slowest'])}"])
 
     def share(result: dict) -> str:
         total = sum(result["answers"].values())

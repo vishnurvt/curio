@@ -11,11 +11,11 @@ Measured on 2026-12-29 with [`ops/drills.py`](../../ops/drills.py): 200 requests
 | Drill | Median | 95% | 99% | Slowest | Failed | Answered by |
 |---|---:|---:|---:|---:|---:|---|
 | Nothing broken | 6.7 | 7.9 | 9.0 | under 13 | 0 | ranked 100% |
-| Ranker fails | 6.5 | 7.8 | 9.0 | under 15 | 0 | ranked 63%, matched 37% |
+| Ranker fails | 6.5 | 7.8 | 9.0 | under 16 | 0 | ranked 63%, matched 37% |
 | Ranker hangs | 6.5 | 7.7 | 8.9 | under 34 | 0 | ranked 63%, matched 37% |
 | Visitor model hangs | 6.5 | 8.1 | 9.5 | under 45 | 0 | ranked 62%, related 38% |
 | Releases switch | 6.4 | 7.8 | 9.1 | under 17 | 0 | ranked 67%, matched 16%, related 16% |
-| Database freezes | 6.7 | 8.2 | 9.3 | under 22 | 0 | ranked 100% |
+| Database freezes | 6.7 | 8.2 | 9.3 | under 23 | 0 | ranked 100% |
 
 The load generator measures all but the slowest, which comes from the engine's own timings. Docker Desktop moves its clock forward by almost a second twice every half minute, and the load generator counts that as waiting. The engine's timer isn't affected.
 
@@ -58,6 +58,6 @@ Nothing broken, 30 seconds at each rate. When there is more work than the proces
 
 | Requests a second | Median | 95% | 99% | Slowest | Failed | Never sent | Answered by |
 |---:|---:|---:|---:|---:|---:|---:|---|
-| 400 | 6.9 | 9.0 | 11.0 | under 22 | 0 | 0 | ranked 100% |
-| 800 | 9.5 | 16.5 | 26.0 | under 50 | 0 | 0 | ranked 100% |
-| 1200 | 0.9 | 47.9 | 59.7 | under 89 | 0 | 4 | ranked 4%, matched 8%, related 86%, popular 1% |
+| 400 | 6.9 | 9.0 | 11.0 | under 23 | 0 | 0 | ranked 100% |
+| 800 | 9.5 | 16.5 | 26.0 | under 51 | 0 | 0 | ranked 100% |
+| 1200 | 0.9 | 47.9 | 59.7 | under 90 | 0 | 4 | ranked 4%, matched 8%, related 86%, popular 1% |
