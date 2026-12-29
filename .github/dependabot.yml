@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /ml
+    schedule: { interval: monthly }
+    groups: { python: { patterns: ["*"] } }
+  - package-ecosystem: maven
+    directory: /engine
+    schedule: { interval: monthly }
+    groups: { java: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /shop
+    schedule: { interval: monthly }
+    groups: { shop: { patterns: ["*"] } }
+  - package-ecosystem: docker
+    directories: [/engine, /shop]
+    schedule: { interval: monthly }
+    groups: { images: { patterns: ["*"] } }
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: monthly }
+    groups: { services: { patterns: ["*"] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ["*"] } }

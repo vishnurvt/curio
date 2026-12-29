@@ -56,7 +56,8 @@ public abstract class EngineTest {
         registry.add("curio.serving.match-limit", () -> "400ms");
         registry.add("curio.serving.rank-limit", () -> "400ms");
         registry.add("curio.releases.folder", Fixtures.RELEASES::toString);
-        registry.add("curio.releases.state-file", () -> temp().resolve("live.json").toString());
+        registry.add(
+                "curio.releases.state-file", () -> temp().resolve("live.json").toString());
     }
 
     private static Path temp() {
