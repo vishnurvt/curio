@@ -33,9 +33,9 @@ A listing is in the catalogue at a given moment if:
 - at least 3 shoppers have met it, and somebody did so in the last 3 days
 - it hasn't been bought in the data
 - it isn't held for a named buyer ("reserved for…")
-- its title isn't adult
+- its title isn't adult or hateful
 
-That comes to about 177,000 of 2.9 million listings. Many real purchases are of listings outside it, because most listings are seen by only one or two people in this slice. Scores describe how well Curio picks **within** the catalogue.
+That comes to about 180,000 of 2.9 million listings. Many real purchases are of listings outside it, because most listings are seen by only one or two people in this slice. Scores describe how well Curio picks **within** the catalogue.
 
 ## Limits to know about
 
