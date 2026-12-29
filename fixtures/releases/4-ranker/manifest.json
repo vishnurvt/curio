@@ -2,7 +2,7 @@
   "format": 1,
   "version": "4-ranker",
   "title": "Two-tower + ranker",
-  "createdAt": "2026-12-29T09:40:48+00:00",
+  "createdAt": "2026-12-29T13:32:34+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
   "dim": 32,
@@ -19,7 +19,7 @@
     "listLength": 48,
     "maxPerGroup": 6,
     "maxPerBrand": 12,
-    "recencyDecay": 0.85,
+    "recencyDecay": 0.5,
     "popularityWeight": 0.02,
     "actionWeights": [
       0.0,
@@ -63,8 +63,8 @@
       "bytes": 4996
     },
     "examples.json": {
-      "sha256": "5600d756e026feb11839e4d4e664573ea2b37f04cbc151b583c667a883928df4",
-      "bytes": 54586
+      "sha256": "d9a512fc013fca19a458a639c4a7c2b2016c4c1474e1defcda34022cbedff228",
+      "bytes": 54587
     },
     "freshness.npy": {
       "sha256": "0b9e46fef928952ea6a075e3cee58a3a6081e57e7cbb3f8cc1893c894eefe0aa",
@@ -87,7 +87,7 @@
       "bytes": 4996
     },
     "ranker.onnx": {
-      "sha256": "c653ef170d3f229c9731f188f1e85247cbe5dbb8d3965eb8791714fc46f52639",
+      "sha256": "8fec4aa37eb9c96084866a7ef020cef77c4e4ce83e368cfe6345e3e5df73688f",
       "bytes": 17893
     },
     "related_index.npy": {
@@ -107,30 +107,30 @@
       "bytes": 4996
     },
     "vectors.npy": {
-      "sha256": "8b869d57c73db4543b7b5886f01058f8e3045dc53d756175fe4e24b091776235",
+      "sha256": "ff93cac7f9360f3cd6961188c36d35da73e680944ccbd2102fa92a9fd89393ef",
       "bytes": 155904
     },
     "visitor_tower.onnx": {
-      "sha256": "e1ed2d281919a5f8fb3e6cb53861e20ef0db3c5e807ec6615a2f7140f3b79712",
+      "sha256": "2d4bf91815634e25c1548a65972a68ca44de21948a8caa92a50538493a24f3f1",
       "bytes": 98143
     }
   },
   "scores": {
     "recall@10": {
-      "value": 0.34962,
-      "low": 0.30623,
-      "high": 0.3923
+      "value": 0.35274,
+      "low": 0.30838,
+      "high": 0.39642
     },
     "ndcg@10": {
-      "value": 0.17713,
-      "low": 0.15238,
-      "high": 0.20209
+      "value": 0.18009,
+      "low": 0.15455,
+      "high": 0.20565
     },
-    "coverage": 0.9532
+    "coverage": 0.9523
   },
   "source": {
     "data": "sample",
-    "code": "dff3dac3bea7",
-    "run": "46610211684c4e2982bae17b6681a835"
+    "code": "179f2bcd029f",
+    "run": "08a40048e4974c4e85e713ecede6fb7f"
   }
 }

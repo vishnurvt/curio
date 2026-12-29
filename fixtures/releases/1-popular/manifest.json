@@ -2,7 +2,7 @@
   "format": 1,
   "version": "1-popular",
   "title": "Most popular",
-  "createdAt": "2026-12-29T09:40:42+00:00",
+  "createdAt": "2026-12-29T13:32:28+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
   "dim": 32,
@@ -19,7 +19,7 @@
     "listLength": 48,
     "maxPerGroup": 6,
     "maxPerBrand": 12,
-    "recencyDecay": 0.85,
+    "recencyDecay": 0.5,
     "popularityWeight": 0.02,
     "actionWeights": [
       0.0,
@@ -90,7 +90,7 @@
   },
   "source": {
     "data": "sample",
-    "code": "dff3dac3bea7",
-    "run": "46610211684c4e2982bae17b6681a835"
+    "code": "179f2bcd029f",
+    "run": "08a40048e4974c4e85e713ecede6fb7f"
   }
 }

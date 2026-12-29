@@ -2,7 +2,7 @@
   "format": 1,
   "version": "3-two-tower",
   "title": "Two-tower",
-  "createdAt": "2026-12-29T09:40:46+00:00",
+  "createdAt": "2026-12-29T13:32:32+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
   "dim": 32,
@@ -19,7 +19,7 @@
     "listLength": 48,
     "maxPerGroup": 6,
     "maxPerBrand": 12,
-    "recencyDecay": 0.85,
+    "recencyDecay": 0.5,
     "popularityWeight": 0.02,
     "actionWeights": [
       0.0,
@@ -47,8 +47,8 @@
       "bytes": 4996
     },
     "examples.json": {
-      "sha256": "3c68b359b3873b69063b9711e12a77e0ed34d6c065fddb5ca7d47dd8e9bbbaa6",
-      "bytes": 46234
+      "sha256": "15831bbf79f7db780ae20d6b111cdfa4ea7ab4c84b860f310211039631477ff4",
+      "bytes": 46235
     },
     "freshness.npy": {
       "sha256": "0b9e46fef928952ea6a075e3cee58a3a6081e57e7cbb3f8cc1893c894eefe0aa",
@@ -87,11 +87,11 @@
       "bytes": 4996
     },
     "vectors.npy": {
-      "sha256": "8b869d57c73db4543b7b5886f01058f8e3045dc53d756175fe4e24b091776235",
+      "sha256": "ff93cac7f9360f3cd6961188c36d35da73e680944ccbd2102fa92a9fd89393ef",
       "bytes": 155904
     },
     "visitor_tower.onnx": {
-      "sha256": "e1ed2d281919a5f8fb3e6cb53861e20ef0db3c5e807ec6615a2f7140f3b79712",
+      "sha256": "2d4bf91815634e25c1548a65972a68ca44de21948a8caa92a50538493a24f3f1",
       "bytes": 98143
     }
   },
@@ -110,7 +110,7 @@
   },
   "source": {
     "data": "sample",
-    "code": "dff3dac3bea7",
-    "run": "46610211684c4e2982bae17b6681a835"
+    "code": "179f2bcd029f",
+    "run": "08a40048e4974c4e85e713ecede6fb7f"
   }
 }

@@ -2,7 +2,7 @@
   "format": 1,
   "version": "2-collaborative",
   "title": "Collaborative filtering",
-  "createdAt": "2026-12-29T09:40:42+00:00",
+  "createdAt": "2026-12-29T13:32:28+00:00",
   "snapshot": "2023-05-27",
   "items": 1217,
   "dim": 32,
@@ -19,7 +19,7 @@
     "listLength": 48,
     "maxPerGroup": 6,
     "maxPerBrand": 12,
-    "recencyDecay": 0.85,
+    "recencyDecay": 0.5,
     "popularityWeight": 0.02,
     "actionWeights": [
       0.0,
@@ -47,7 +47,7 @@
       "bytes": 4996
     },
     "examples.json": {
-      "sha256": "d2af938639877383d8723b735110cb5448533c9b1af23fa4fd76947dd0c730f1",
+      "sha256": "59178c62255ec39d5718bb34a6c10570578f6ba03da4abdab90fc0ba5a48daa1",
       "bytes": 30049
     },
     "freshness.npy": {
@@ -89,20 +89,20 @@
   },
   "scores": {
     "recall@10": {
-      "value": 0.33206,
-      "low": 0.29089,
-      "high": 0.37602
+      "value": 0.32725,
+      "low": 0.28821,
+      "high": 0.36838
     },
     "ndcg@10": {
-      "value": 0.19368,
-      "low": 0.16567,
-      "high": 0.22359
+      "value": 0.18811,
+      "low": 0.16057,
+      "high": 0.21694
     },
     "coverage": 0.9795
   },
   "source": {
     "data": "sample",
-    "code": "dff3dac3bea7",
-    "run": "46610211684c4e2982bae17b6681a835"
+    "code": "179f2bcd029f",
+    "run": "08a40048e4974c4e85e713ecede6fb7f"
   }
 }
